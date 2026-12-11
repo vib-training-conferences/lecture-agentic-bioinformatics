@@ -26,5 +26,6 @@ elsewhere, prefix the command with `PYTHONPATH=packages`.
 - Show the exact command you ran, so the participant can rerun it.
 - When you write code, add or update a test in `tests/` and run `python -m pytest -q`.
 - Use British English in prose.
-- Log messages and some CSV columns from the skills are in Chinese. Translate them for
-  the user when they matter; do not edit the skill to change them.
+- The skills have been translated from Chinese to English by a local patch
+  (`patches/`). A few `--help` descriptions from `packages/bioagent_core` are still in
+  Chinese; translate them for the user when they matter, without editing the package.

@@ -41,6 +41,7 @@ lecture-agentic-bioinformatics/
 │       ├── protein-interactions/
 │       └── pymol-structure-visualization/
 ├── packages/bioagent_core/           # helper package the skill scripts import
+├── patches/                          # local changes to the upstream skills (English translation)
 ├── data/
 │   ├── manifest.tsv                  # PDB entries used (1BRS, 1HSG)
 │   ├── pdb/                          # fetched once, committed with SHA256SUMS
@@ -68,7 +69,7 @@ lecture-agentic-bioinformatics/
 |---|---|---|
 | Base image | `python:1-3.12-bookworm` tag (replace by digest before teaching) | dev-container build |
 | Python packages | `requirements.lock` (uv, Python 3.12, x86_64) | `pip install -r requirements.lock` |
-| Skills | copied from upstream commit `a1aa507`, SHA-256 per directory | `bash scripts/vendor_skills.sh`, test suite |
+| Skills | upstream commit `a1aa507` + `patches/*.patch` (English translation), SHA-256 per directory | `bash scripts/vendor_skills.sh`, test suite |
 | PDB data | committed files + `data/pdb/SHA256SUMS` | `python scripts/fetch_pdb.py --verify` |
 | Results | deterministic code, no random numbers; byte-stable figure | `python -m pytest -q` |
 
@@ -85,7 +86,11 @@ exercise 3. A fix is in `instructor/patches/`.
 
 ### Other things to know
 
-- The skills log in Chinese, and `contact_summary.csv` has a Chinese label column.
+- The upstream skills are written in Chinese. This repository applies an English translation
+  (`patches/0001-translate-skills-to-english.patch`, recorded in `skills.lock.json`). It changes
+  text only, plus one CSV column name (`Label_CN` → `Label` in `contact_summary.csv`). The
+  shared helper package `packages/bioagent_core` is untranslated; its five common `--help`
+  options (`--config`, `--log-file`, `-v`, `-q`, `--version`) still show Chinese descriptions.
 - PLIP is installed with `--no-deps` (see `requirements-plip.txt` for why).
 - PyMOL is not in the container. The `.pml` scripts run in any local PyMOL installation.
 

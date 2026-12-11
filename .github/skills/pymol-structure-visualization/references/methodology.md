@@ -1,67 +1,67 @@
-# 方法学：链间残基接触的判据与算法
+# Methodology: criteria and algorithms for inter-chain residue contacts
 
-本文说明 `pymol-structure-visualization` 技能里每一个判据的来源、每一个
-算法选择的理由，以及从老仓库 `pymol_show/` 移植时修掉的 6 个缺陷。
-
----
-
-## 1. 为什么接触类型不能靠距离猜
-
-一个直觉的做法是："距离 < 3.5 Å 就算氢键"。这个做法是错的，原因有三：
-
-**第一，距离不携带化学信息。** 两个丙氨酸残基的碳原子相距 3.4 Å，
-它们之间**不存在**氢键 —— 碳上既没有孤对电子，也没有可离散的氢。
-反过来，一对 ARG 的胍基氮与 ASP 的羧基氧相距 2.9 Å，
-它们的相互作用类型完全由**残基的化学身份**决定，与距离无关。
-
-**第二，同一对残基可以同时满足多种类型。** ARG 的胍基与 ASP 的羧基之间
-既有质子化的 N–H···O 氢键，又有静电盐桥。只报一个类型会丢失信息；
-只报"距离最短的那个"则会随机地在氢键与盐桥之间摇摆。
-
-**第三，不同类型的"有效距离"不同。** 疏水接触可以在 4.5 Å 仍有意义，
-但把 4.5 Å 的两个羰基氧叫"氢键"显然是错的。
-
-因此本技能的判定链条是**三级**：
-
-```
-原子层面 → 残基层面 → 距离层面
-（谁的原子）  （什么化学组合）  （够不够近）
-```
-
-实现上按残基层面判定，因为 PDB 文件通常**没有氢原子坐标**，
-无法用原子级的供受体 + H 角度判据（那是 PLIP 的做法）。
-残基层面是**在缺少氢坐标时的最佳近似**。
+This document explains the origin of every criterion in the `pymol-structure-visualization` skill, the reasons for every
+algorithm choice, and the 6 defects fixed when porting from the legacy repository `pymol_show/`.
 
 ---
 
-## 2. 距离阈值的来源
+## 1. Why contact types cannot be guessed from distance
 
-| 类型 | 阈值 | 依据 |
+An intuitive approach is: "distance < 3.5 Å means a hydrogen bond". That approach is wrong, for three reasons:
+
+**First, distance carries no chemical information.** The carbon atoms of two alanine residues can be 3.4 Å apart
+and there is **no** hydrogen bond between them — carbon has neither a lone pair nor a dissociable hydrogen.
+Conversely, for an ARG guanidinium nitrogen and an ASP carboxyl oxygen 2.9 Å apart,
+the interaction type is determined entirely by the **chemical identity of the residues**, not by the distance.
+
+**Second, the same residue pair can satisfy several types at once.** Between the ARG guanidinium and the ASP carboxyl
+there is both a protonated N–H···O hydrogen bond and an electrostatic salt bridge. Reporting only one type loses information;
+reporting only "the shortest one" swings randomly between hydrogen bond and salt bridge.
+
+**Third, different types have different "effective distances".** A hydrophobic contact can still be meaningful at 4.5 Å,
+but calling two carbonyl oxygens 4.5 Å apart a "hydrogen bond" is clearly wrong.
+
+The skill's chain of decisions therefore has **three levels**:
+
+```
+atom level   →  residue level           →  distance level
+(whose atoms)   (which chemical pairing)    (close enough?)
+```
+
+The implementation decides at residue level, because PDB files usually **have no hydrogen coordinates**,
+so atom-level donor/acceptor + H-angle criteria (PLIP's approach) cannot be used.
+The residue level is **the best approximation when hydrogen coordinates are missing**.
+
+---
+
+## 2. Origin of the distance thresholds
+
+| Type | Threshold | Basis |
 |------|------|------|
-| 氢键 | 3.5 Å | N···O 氢键的距离通常 2.6-3.2 Å；3.5 Å 是"还能算氢键"的上限 |
-| 盐桥 | 4.0 Å | 盐桥比氢键稍长，因为静电作用距离衰减更平缓 |
-| 疏水接触 | 4.5 Å | 范德华接触的实际范围 |
-| π-π 堆积 | 5.0 Å | 芳香环中心距通常 3.4-4.0 Å，5.0 Å 覆盖偏斜堆积 |
-| 阳离子-π | 6.0 Å | 阳离子-π 的有效距离最长 |
+| Hydrogen bond | 3.5 Å | N···O hydrogen-bond distances are usually 2.6-3.2 Å; 3.5 Å is the upper limit of "still a hydrogen bond" |
+| Salt bridge | 4.0 Å | Salt bridges are slightly longer than hydrogen bonds, because electrostatic interactions decay more slowly with distance |
+| Hydrophobic contact | 4.5 Å | The practical range of van der Waals contacts |
+| π-π stacking | 5.0 Å | Aromatic ring centroid distances are usually 3.4-4.0 Å; 5.0 Å covers offset stacking |
+| Cation-π | 6.0 Å | Cation-π has the longest effective distance |
 
-**这些阈值全部继承自老仓库的 `interaction count.py`** —— 它们本身是合理的，
-问题不在阈值，而在老实现没有正确地把"化学条件"和"距离条件"组合起来。
+**All of these thresholds are inherited from the legacy `interaction count.py`** — they are reasonable in themselves;
+the problem was not the thresholds but that the old implementation did not combine the "chemical condition" and the "distance condition" correctly.
 
-**阈值可以调吗？** `--max-distance` 只控制**几何检测**的截断半径，
-不改变每个类型的判据阈值。如果把 `--max-distance` 设成 3.0，
-那么距离 3.2 Å 的氢键仍然会被**分类**为氢键（因为 3.2 < 3.5），
-只是它根本不会被检测到 —— 因为几何检测先按 `--max-distance` 筛掉了。
+**Can the thresholds be adjusted?** `--max-distance` only controls the cut-off radius of the **geometric detection**;
+it does not change each type's criterion threshold. If `--max-distance` is set to 3.0,
+a hydrogen bond at 3.2 Å would still be **classified** as a hydrogen bond (since 3.2 < 3.5),
+but it would never be detected — because the geometric detection filters by `--max-distance` first.
 
-所以正确用法是：**`--max-distance` 不小于 6.0**（默认），让它只起
-"粗筛"作用；用 `--min-distance` 来做精细的下限过滤。
+The correct usage is therefore: **`--max-distance` no smaller than 6.0** (the default), so that it acts only as a
+"coarse filter"; use `--min-distance` for fine lower-limit filtering.
 
 ---
 
-## 3. 化学分类表的取舍
+## 3. Choices in the chemistry tables
 
-### 3.1 供体表：为什么 ASP/GLU 不在里面
+### 3.1 Donor table: why ASP/GLU are not in it
 
-老仓库有两个脚本，各写了一套供体表，而且**互相矛盾**：
+The legacy repository had two scripts, each with its own donor table, and they **contradicted each other**:
 
 ```python
 # interaction count.py
@@ -71,19 +71,19 @@ donors = ["LYS", "ARG", "HIS", "SER", "THR", "TYR", "ASN", "GLN"]
 donor_residues = ["LYS", "ARG", "HIS", "ASP", "GLU", "SER", "THR", "TYR"]
 ```
 
-后者把 ASP/GLU 也列为供体。这在化学上是错的：
+The latter also listed ASP/GLU as donors. Chemically this is wrong:
 
-- 羧基（–COOH）的 pKa ≈ 4.1
-- 生理 pH（7.4）下，羧基**几乎完全去质子化**（比例 > 99.9%）
-- 去质子化的羧酸根上**没有可离散的氢**，因此不构成氢键供体
+- the carboxyl group (–COOH) has pKa ≈ 4.1
+- at physiological pH (7.4) the carboxyl group is **almost completely deprotonated** (> 99.9%)
+- the deprotonated carboxylate has **no dissociable hydrogen**, so it is not a hydrogen-bond donor
 
-把它们当供体会**系统性地虚增氢键数量** —— 而且是最容易虚增的那一类，
-因为 ASP/GLU 在蛋白表面极其常见。
+Treating them as donors **systematically inflates hydrogen-bond counts** — and in the way most prone to inflation,
+because ASP/GLU are extremely common on protein surfaces.
 
-现在 ASP/GLU 位于 `DONORS` 之外，需要时可用 `--include-ambiguous-donors`
-显式开启（对应"在 pH < 4 的环境里"这种特殊情况）。
+ASP/GLU are now outside `DONORS`; when needed, `--include-ambiguous-donors`
+enables them explicitly (for special cases such as "in an environment at pH < 4").
 
-### 3.2 受体表：老版本漏了 SER/THR/HIS/TRP
+### 3.2 Acceptor table: the old version missed SER/THR/HIS/TRP
 
 ```python
 # interaction count.py
@@ -93,191 +93,190 @@ acceptors = ["ASP", "GLU", "ASN", "GLN", "TYR"]
 acceptor_residues = ["ASP", "GLU", "TYR"]
 ```
 
-两套表都漏掉了 SER（羟基氧）、THR（羟基氧）、HIS（咪唑氮）、
-TRP（吲哚氮）。这些残基在蛋白表面非常常见，漏掉会让氢键数**偏少**。
+Both tables missed SER (hydroxyl oxygen), THR (hydroxyl oxygen), HIS (imidazole nitrogen) and
+TRP (indole nitrogen). These residues are very common on protein surfaces; missing them makes hydrogen-bond counts **too low**.
 
-本技能统一为：
+The skill unifies this as:
 
 ```
 ACCEPTORS = {ASN, GLN, HIS, SER, THR, TYR, ASP, GLU}
 ```
 
-注意 HIS **既**是供体**又**是受体 —— 咪唑基的 N 可以质子化（供体）
-也可以去质子化（受体），这正是它需要单独讨论的原因。
+Note that HIS is **both** donor **and** acceptor — the imidazole N can be protonated (donor)
+or deprotonated (acceptor), which is exactly why it needs separate discussion.
 
-### 3.3 正电残基：为什么 HIS 要单列
+### 3.3 Positive residues: why HIS is listed separately
 
 ```python
-# 老版本
+# old version
 positive = ["LYS", "ARG", "HIS"]
 ```
 
-HIS 的咪唑基 pKa ≈ 6.0。在生理 pH（7.4）下：
+The HIS imidazole has pKa ≈ 6.0. At physiological pH (7.4):
 
-$$\text{质子化比例} = \frac{1}{1 + 10^{(7.4 - 6.0)}} = \frac{1}{1 + 25.1} \approx 3.8\%$$
+$$\text{protonated fraction} = \frac{1}{1 + 10^{(7.4 - 6.0)}} = \frac{1}{1 + 25.1} \approx 3.8\%$$
 
-也就是说只有约 **4%** 的 HIS 处于质子化状态。把全部 HIS 都算作正电残基，
-会**虚增约 25 倍**的 HIS 参与的盐桥。
+That is, only about **4%** of HIS is protonated. Counting all HIS as positive residues
+**inflates salt bridges involving HIS about 25-fold**.
 
-本技能的处理：
+The skill's treatment:
 
 ```python
-POSITIVE = frozenset({"LYS", "ARG"})        # 生理 pH 下几乎完全质子化
-POSITIVE_PARTIAL = frozenset({"HIS"})      # 约 4% 质子化
+POSITIVE = frozenset({"LYS", "ARG"})        # almost fully protonated at physiological pH
+POSITIVE_PARTIAL = frozenset({"HIS"})      # about 4% protonated
 ```
 
-默认只算 `POSITIVE`；`--include-histidine` 打开后 HIS 也参与盐桥与
-阳离子-π 判定。
+By default only `POSITIVE` counts; with `--include-histidine` HIS also takes part in salt-bridge and
+cation-π assignment.
 
-### 3.4 疏水表：老版本漏了 CYS
+### 3.4 Hydrophobic table: the old version missed CYS
 
 ```python
-# 老版本
+# old version
 hydrophobic = ["ALA", "VAL", "LEU", "ILE", "MET", "PHE", "TRP", "PRO"]
 ```
 
-CYS 缺失了。CYS 的硫醇基确实有一定极性，但在蛋白核心与结合界面的
-疏水核心中，CYS 扮演的是疏水角色。本技能把它补进 `HYDROPHOBIC`。
+CYS was missing. The CYS thiol is somewhat polar, but in the protein core and in the hydrophobic core of binding interfaces
+CYS plays a hydrophobic role. The skill adds it to `HYDROPHOBIC`.
 
-### 3.5 芳香族表
+### 3.5 Aromatic table
 
 ```python
 AROMATIC = frozenset({"PHE", "TRP", "TYR", "HIS"})
 ```
 
-老版本是 `["PHE", "TYR", "TRP"]`，漏了 HIS。咪唑环虽然只有 5 元环，
-但确实具备 π 电子体系，可以参与 π-π 与阳离子-π 相互作用。
+The old version was `["PHE", "TYR", "TRP"]`, missing HIS. Although the imidazole is only a 5-membered ring,
+it does have a π-electron system and can take part in π-π and cation-π interactions.
 
-### 3.6 配体：为什么单独标记而不是硬套分类表
+### 3.6 Ligands: why they are tagged separately instead of forced into the tables
 
-配体（LIG、HEM、ADP……）不是标准氨基酸，我们**不知道**：
+Ligands (LIG, HEM, ADP …) are not standard amino acids; we **do not know**:
 
-- 它的芳香环在哪里
-- 它是否带电
-- 它是极性还是非极性
+- where their aromatic rings are
+- whether they are charged
+- whether they are polar or non-polar
 
-如果把配体硬塞进氨基酸的分类表，会得到无意义的结论 ——
-比如把苯环配体当成"疏水残基"（它确实疏水，但结论是废话），
-或者把带电配体当成"负电残基"（电荷数、质子化态全都不知道）。
+Forcing ligands into amino-acid tables gives meaningless conclusions —
+e.g. treating a benzene-ring ligand as a "hydrophobic residue" (it is hydrophobic, but the conclusion is empty),
+or a charged ligand as a "negative residue" (charge and protonation state are both unknown).
 
-但配体接触**也不该被静默丢弃** —— 配体结合位点往往就是研究热点本身。
+But ligand contacts **should not be silently dropped** either — the ligand binding site is often the very focus of a study.
 
-所以本技能的做法是：
+So the skill does this:
 
 ```python
 LIGAND_CONTACT = "Ligand_contact"
 ```
 
-任一侧是非标准残基时，接触被标记为 `Ligand_contact`，距离照常报告，
-但不套用残基级分类。**需要精确类型时用 `protein-interactions`（PLIP）**，
-它有完整的配体化学模板。
+When either side is a non-standard residue, the contact is tagged `Ligand_contact` and the distance is reported as usual,
+but residue-level classification is not applied. **For precise types use `protein-interactions` (PLIP)**,
+which has complete ligand chemistry templates.
 
-水分子单独识别（`residue_kind` 返回 `"water"`），水-水接触不报告。
-
----
-
-## 4. 网格空间划分
-
-### 4.1 为什么不用暴力两两比较
-
-一个典型复合物有 5000-20000 个原子。暴力两两比较是：
-
-$$\frac{20000 \times 19999}{2} \approx 2 \times 10^8 \text{ 次距离计算}$$
-
-纯 Python 单次距离计算约 1-2 µs，即 **200-400 秒**。这在批处理场景下
-完全不可接受。
-
-### 4.2 算法
-
-1. 把原子按 `cell_size = max_distance × 1.0001` 装进立方桶
-   - 桶索引 `floor(x / cell_size)`
-2. 遍历每个桶的 **3×3×3 邻域**（共 27 个桶）
-3. 对候选原子对算真实欧氏距离，保留在阈值内的
-4. 把原子级接触归并到残基对级，记录最小距离
-
-复杂度从 O(N²) 降到接近 O(N) —— 实际取决于空间密度，但典型蛋白上
-通常快 50-200 倍。
-
-### 4.3 桶边长为什么要乘 1.0001
-
-桶是**左闭右开**区间 `[k·s, (k+1)·s)`。若 `s == max_distance`，
-两个距离恰好等于 `max_distance` 的原子可能被分到桶索引相差 **2** 的桶里
-（一个在桶 k 的右端，一个在桶 k+2 的左端），此时扫 3×3×3 邻域会漏检。
-
-早期实现扫 5×5×5（半径 2）来保险。改成 `s = max_distance × 1.0001` 后：
-
-- `s` 严格大于最大距离 ⇒ 桶索引差最多为 1 ⇒ 扫 3×3×3 即已覆盖
-- 浮点余量 0.01% 足以吸收边界抖动
-
-候选对数量因此减少约 **4.6 倍**（125 → 27），而结果完全一致 ——
-这一点由 `tests/test_pymol_structure_visualization.py::test_grid_matches_brute_force`
-逐对比对验证。
-
-### 4.4 一致性保证
-
-网格划分是**纯优化**，不能改变结果。测试里用 60 个确定性伪随机原子，
-把网格结果与暴力两两比较的结果**逐个残基对**对比（距离保留 6 位小数），
-必须完全相等。
+Water molecules are recognised separately (`residue_kind` returns `"water"`); water-water contacts are not reported.
 
 ---
 
-## 5. 多类型叠加而非互斥
+## 4. Grid spatial partitioning
+
+### 4.1 Why not brute-force pairwise comparison
+
+A typical complex has 5,000-20,000 atoms. Brute-force pairwise comparison means:
+
+$$\frac{20000 \times 19999}{2} \approx 2 \times 10^8 \text{ distance calculations}$$
+
+A single distance calculation in pure Python takes about 1-2 µs, i.e. **200-400 seconds**. That is
+completely unacceptable for batch processing.
+
+### 4.2 Algorithm
+
+1. Put atoms into cubic buckets with `cell_size = max_distance × 1.0001`
+   - bucket index `floor(x / cell_size)`
+2. Visit the **3×3×3 neighbourhood** of each bucket (27 buckets)
+3. Compute the true Euclidean distance for candidate atom pairs, keeping those within the threshold
+4. Merge atom-level contacts into residue pairs, recording the minimum distance
+
+Complexity drops from O(N²) to nearly O(N) — in practice depending on spatial density, but on typical proteins
+usually 50-200 times faster.
+
+### 4.3 Why the cell size is multiplied by 1.0001
+
+Buckets are **half-open** intervals `[k·s, (k+1)·s)`. If `s == max_distance`,
+two atoms exactly `max_distance` apart may fall into buckets whose indices differ by **2**
+(one at the right end of bucket k, one at the left end of bucket k+2), and scanning the 3×3×3 neighbourhood would miss them.
+
+An early implementation scanned 5×5×5 (radius 2) to be safe. With `s = max_distance × 1.0001`:
+
+- `s` is strictly greater than the maximum distance ⇒ bucket indices differ by at most 1 ⇒ scanning 3×3×3 is enough
+- the 0.01% floating-point margin absorbs boundary jitter
+
+The number of candidate pairs therefore drops about **4.6-fold** (125 → 27) with identical results —
+verified pair by pair in `tests/test_pymol_structure_visualization.py::test_grid_matches_brute_force`.
+
+### 4.4 Consistency guarantee
+
+Grid partitioning is **pure optimisation** and must not change results. The test uses 60 deterministic pseudo-random atoms
+and compares the grid results with brute-force pairwise results **residue pair by residue pair** (distances to 6 decimal places);
+they must be identical.
+
+---
+
+## 5. Types are additive, not mutually exclusive
 
 ```python
 def classify_pair_multi(res_a, res_b, distance, ...) -> list[str]:
 ```
 
-返回**全部**匹配的类型，按优先级排序：
+Returns **all** matching types, sorted by priority:
 
 ```
-氢键 > 盐桥 > π-π 堆积 > 阳离子-π > 疏水接触
+hydrogen bond > salt bridge > π-π stacking > cation-π > hydrophobic contact
 ```
 
-优先级反映的是"特异性"：氢键比疏水接触更具体，盐桥比一般的极性接触更具体。
+The priority reflects "specificity": a hydrogen bond is more specific than a hydrophobic contact, a salt bridge more specific than a general polar contact.
 
-`classify_pair()` 只返回第一个匹配的类型，用于需要单一值的场合。
+`classify_pair()` returns only the first matching type, for situations that need a single value.
 
-**为什么 π-π 和阳离子-π 要单独处理？** 芳香族残基同时也是疏水残基。
-如果按优先级互斥处理，PHE–PHE 会被报成疏水接触，π-π 信息就丢了 ——
-但 π-π 堆积是比疏水接触**信息量大得多**的结论。所以这两类无论是否同时
-满足疏水条件，都独立报出。
+**Why are π-π and cation-π handled separately?** Aromatic residues are also hydrophobic residues.
+With mutually exclusive priority, PHE–PHE would be reported as a hydrophobic contact and the π-π information lost —
+but π-π stacking is a **far more informative** conclusion than a hydrophobic contact. So these two types are reported independently,
+whether or not the hydrophobic condition is also met.
 
 ---
 
-## 6. 从老仓库移植时修掉的 6 个缺陷
+## 6. The 6 defects fixed when porting from the legacy repository
 
-### 缺陷 1：报告的是"各自靠近"而不是"互相接触"（最本质）
+### Defect 1: reporting "each came close" instead of "they touch each other" (the most fundamental)
 
-老实现：
+Old implementation:
 
 ```python
-cmd.select("tmp1", f"{sel1} within {cutoff} of {sel2}")   # 选出残基
+cmd.select("tmp1", f"{sel1} within {cutoff} of {sel2}")   # selects residues
 cmd.select("tmp2", f"{sel2} within {cutoff} of {sel1}")
-# ...然后对两个残基集合做笛卡尔积
+# ...then the Cartesian product of the two residue sets
 ```
 
-`within` 选择器选出的是**满足条件的残基**，不是原子对。之后对两个残基集合
-做笛卡尔积，意味着：只要 A 侧的某个残基内部有原子在截断距离内，
-且 B 侧的某个残基内部也有原子在截断距离内，这一对就被记为接触 ——
-**哪怕 A 的那个原子和 B 的那个原子相距 10 Å**。
+A `within` selector selects **residues that satisfy the condition**, not atom pairs. Taking the Cartesian product of the two residue sets
+afterwards means: as long as some residue on side A has an atom within the cut-off,
+and some residue on side B also has an atom within the cut-off, the pair is recorded as a contact —
+**even if A's atom and B's atom are 10 Å apart**.
 
-举例：ARG 侧链很长（伸到 6 Å 外），ASP 侧链也很长。ARG 的末端原子
-可能靠近了链 B 上另一个完全无关的残基，而 ASP 的末端原子靠近了链 A 上
-另一个残基。老实现会把 (ARG, ASP) 记成一对氢键，但它们真正的接触原子
-可能相距 15 Å。
+Example: an ARG side chain is long (reaching beyond 6 Å), and so is an ASP side chain. The terminal atom of the ARG
+may be close to a completely unrelated residue on chain B, while the terminal atom of the ASP is close to another
+residue on chain A. The old implementation would record (ARG, ASP) as a hydrogen bond, even though their actual contact atoms
+might be 15 Å apart.
 
-**本技能的修法**：全程在**原子级**做距离计算，只有真正在阈值内的
-原子对才被记录，然后再归并到残基对。
+**How the skill fixes it**: distances are computed at **atom level** throughout; only atom pairs truly within the threshold
+are recorded, and then merged into residue pairs.
 
-### 缺陷 2：必须启动 PyMOL GUI
+### Defect 2: the PyMOL GUI had to be launched
 
-老脚本全部以 `pymol.finish_launching(['pymol'])` 开头，结尾 `cmd.zoom()`。
-后果：无 PyMOL 的机器上完全跑不了；CI 里无法测试；每次运行都要弹 GUI。
+Every legacy script started with `pymol.finish_launching(['pymol'])` and ended with `cmd.zoom()`.
+Consequences: no runs at all on machines without PyMOL; no tests in CI; a GUI popped up on every run.
 
-**本技能的修法**：几何计算全部是纯 Python；PyMOL 只出现在**生成的
-`.pml` 文本**里，作为产物。
+**How the skill fixes it**: all geometry is pure Python; PyMOL appears only in the **generated
+`.pml` text**, as an output.
 
-### 缺陷 3：硬编码个人路径
+### Defect 3: hard-coded personal paths
 
 ```python
 pdb_path = r"C:\Users\DELL\Desktop\1.pdb"
@@ -285,73 +284,73 @@ out_csv = r"C:\Users\DELL\Desktop\AC_interactions.csv"
 root_dir = r"C:\Users\DELL\Desktop\output"
 ```
 
-**本技能的修法**：全部走命令行参数。
+**How the skill fixes it**: everything goes through command-line arguments.
 
-### 缺陷 4：分类表互相矛盾
+### Defect 4: contradictory classification tables
 
-见第 3 节。**本技能的修法**：统一到 `contact_chemistry` 一个模块。
+See section 3. **How the skill fixes it**: unified in a single `contact_chemistry` module.
 
-### 缺陷 5：文件名带空格
+### Defect 5: file names with spaces
 
-老脚本名如 `interaction count.py`、`hbond count.py`。在 shell 里必须加引号；
-PyMOL 的 `run` 命令对带空格路径的处理也容易出问题。
+Legacy script names such as `interaction count.py`, `hbond count.py`. They need quoting in the shell;
+PyMOL's `run` command also handles paths with spaces poorly.
 
-**本技能的修法**：文件名全部是合法的 Python 模块名
-（`contact_chemistry.py` / `contact_geometry.py` / `analyze_contacts.py`）。
+**How the skill fixes it**: all file names are valid Python module names
+(`contact_chemistry.py` / `contact_geometry.py` / `analyze_contacts.py`).
 
-### 缺陷 6：PLIP 结果汇总靠固定路径 + pandas 依赖
+### Defect 6: PLIP result aggregation relied on fixed paths + a pandas dependency
 
-老 `use plip find interact region.py` 遍历 `C:\Users\DELL\Desktop\output\*`
-下的 `interaction_residues.txt`，用 pandas + openpyxl 汇总成 Excel。
+The legacy `use plip find interact region.py` walked the `interaction_residues.txt` files under `C:\Users\DELL\Desktop\output\*`
+and aggregated them into Excel with pandas + openpyxl.
 
-**本技能的修法**：PLIP 报告解析交给既有的 `protein-interactions` 技能
-（避免重复实现）；本技能的核心分析零第三方依赖。
-
----
-
-## 7. 为什么要用 `protein-structure` 的解析器
-
-`analyze_contacts.py` 优先 `import pdb_parser`（来自 `protein-structure`
-技能），不可用时退回内置的精简解析。
-
-好处：
-
-- **解析逻辑只有一份**，两个技能对同一个 PDB 的理解必然一致
-- `protein-structure` 的解析器处理了插入码、交替位点、多 MODEL、
-  非标准残基等边界情况
-
-内置兜底解析器只做列切片与浮点转换，用于解析器不可用时的降级。
+**How the skill fixes it**: PLIP report parsing is left to the existing `protein-interactions` skill
+(avoiding a duplicate implementation); the skill's core analysis has no third-party dependencies.
 
 ---
 
-## 8. 方法学的局限
+## 7. Why the `protein-structure` parser is used
 
-诚实地说明这套方法的边界：
+`analyze_contacts.py` first tries `import pdb_parser` (from the `protein-structure`
+skill) and falls back to a built-in minimal parser if it is unavailable.
 
-1. **残基层面 ≠ 原子层面**。真正的氢键需要氢原子的位置与 D-H···A 角度。
-   没有氢坐标时，残基层面是最佳近似，但不是精确判据。
-   **发表级别请用 PLIP**（`protein-interactions`）。
+Benefits:
 
-2. **距离阈值是通用近似**，不是力场参数。对"这个接触是不是真的存在"
-   的边界情况（比如 3.4 Å 的氢键），不同工具的判定会不一致。
+- **there is only one copy of the parsing logic**, so both skills necessarily interpret the same PDB file identically
+- the `protein-structure` parser handles edge cases such as insertion codes, alternate locations, multiple MODELs
+  and non-standard residues
 
-3. **不考虑水介导的接触**。两个残基之间隔着 2 个水分子仍可能形成有效
-   氢键网络。本技能只看直接接触。
-
-4. **电荷态是按 pH 7.4 假定的**。特殊环境（酸性溶酶体 pH 4.5、
-   蛋白内部低 pH 腔）需要重新考虑 ASP/GLU 的质子化状态 ——
-   这正是 `--include-ambiguous-donors` 存在的意义。
-
-5. **不做能量计算**。接触数量与强度不等于结合亲和力。
+The built-in fallback parser only slices columns and converts floats, as a degraded mode when the parser is unavailable.
 
 ---
 
-## 9. 自检清单
+## 8. Limitations of the method
 
-跑完分析后，按顺序核对：
+An honest statement of the boundaries of this method:
 
-- [ ] 接触总数与 `--max-distance` 的关系符合预期（收紧阈值应单调减少）
-- [ ] `by_type` 各项之和 ≥ 有类型的接触数（因为一个接触可多类型）
-- [ ] 抽查 1-2 个氢键的原子对，用 PyMOL `cmd.distance` 复核距离
-- [ ] 确认配体接触是否被识别（结构里有配体时应出现 `Ligand_contact`）
-- [ ] 热点残基排序是否稳定（改 `--max-distance` 后 top-5 应基本不变）
+1. **Residue level ≠ atom level**. A real hydrogen bond needs the hydrogen position and the D-H···A angle.
+   Without hydrogen coordinates, the residue level is the best approximation, but not an exact criterion.
+   **For publication grade use PLIP** (`protein-interactions`).
+
+2. **Distance thresholds are general approximations**, not force-field parameters. In borderline cases of "does this contact really exist"
+   (e.g. a hydrogen bond at 3.4 Å), different tools will disagree.
+
+3. **Water-mediated contacts are not considered**. Two residues separated by 2 water molecules can still form an effective
+   hydrogen-bond network. The skill looks only at direct contacts.
+
+4. **Charge states assume pH 7.4**. Special environments (acidic lysosomes at pH 4.5,
+   low-pH cavities inside proteins) require reconsidering the protonation state of ASP/GLU —
+   which is exactly why `--include-ambiguous-donors` exists.
+
+5. **No energy calculation**. The number and strength of contacts are not the same as binding affinity.
+
+---
+
+## 9. Self-check list
+
+After running the analysis, check in order:
+
+- [ ] the total number of contacts relates to `--max-distance` as expected (tightening the threshold should decrease it monotonically)
+- [ ] the sum of the `by_type` items ≥ the number of typed contacts (since one contact can have several types)
+- [ ] spot-check the atom pairs of 1-2 hydrogen bonds and re-check the distance with PyMOL `cmd.distance`
+- [ ] confirm whether ligand contacts were recognised (`Ligand_contact` should appear if the structure has a ligand)
+- [ ] the hotspot residue ranking is stable (the top 5 should hardly change when `--max-distance` changes)

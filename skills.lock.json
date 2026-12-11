@@ -1,5 +1,5 @@
 {
-  "_comment": "Pinned upstream for the vendored Agent Skills. Verify with: bash scripts/vendor_skills.sh",
+  "_comment": "Pinned upstream for the vendored Agent Skills, plus local patches. Verify with: bash scripts/vendor_skills.sh",
   "upstream": {
     "name": "BioinfoAgent Skills",
     "url": "https://github.com/ssinder/bioinformatics-agent-skills",
@@ -14,10 +14,15 @@
     "pymol-structure-visualization": "1.0"
   },
   "vendored": {
-    ".github/skills/protein-structure": "117f6afb5b22d1d680997da4dae42ce20d70a9ceec16c143614340a7abef4d18",
-    ".github/skills/protein-interactions": "1e85e17e62ff816edfbcdfbc912815d991ac817bf32e2ef9fbfc2c00307eb425",
-    ".github/skills/pymol-structure-visualization": "f5e33c5bf3264405e5dffbe923347d2531352387b0a5f1d2047a7b466d72967a",
+    ".github/skills/protein-structure": "281fd7f620b09e0e787e2534c5da2a43be0387fe455a76d9cdcb242d521a1c64",
+    ".github/skills/protein-interactions": "d038811685c92d576b68c71e512cf301832011bcfb7762680cb9c58ccf667c6c",
+    ".github/skills/pymol-structure-visualization": "901dbeb515efb275a41e95098310ec64099c93e55e1d87f668fa9c56e7fc07a5",
     "packages/bioagent_core": "ccae01f6d97cf613326ebedc3a28a9da66e61136aefbd679fc1c9408fb5faf15"
   },
-  "local_modifications": "none (the PLIP-parser fix in instructor/patches/ is NOT applied in main)"
+  "local_modifications": "patches/0001-translate-skills-to-english.patch: all Chinese comments, docstrings, log and help messages, output labels and reference documents in the three skills translated to English; the CSV column 'Label_CN' in contact_summary.csv renamed to 'Label'. No change to program logic (verified token by token, ignoring comments and strings). packages/bioagent_core is unmodified. The PLIP-parser fix in instructor/patches/ is NOT applied.",
+  "upstream_hashes_before_patches": {
+    ".github/skills/protein-structure": "117f6afb5b22d1d680997da4dae42ce20d70a9ceec16c143614340a7abef4d18",
+    ".github/skills/protein-interactions": "1e85e17e62ff816edfbcdfbc912815d991ac817bf32e2ef9fbfc2c00307eb425",
+    ".github/skills/pymol-structure-visualization": "f5e33c5bf3264405e5dffbe923347d2531352387b0a5f1d2047a7b466d72967a"
+  }
 }

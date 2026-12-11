@@ -1,41 +1,41 @@
 #!/usr/bin/env python3
-"""链间残基接触分析 —— 主入口。
+"""Inter-chain residue contact analysis — main entry point.
 
-从 PDB 文件算出链间残基接触，按化学类型分类，输出 CSV / JSON /
-Mermaid 网络图 / PyMOL 可视化脚本。
+Computes inter-chain residue contacts from a PDB file, classifies them by chemistry, and writes CSV / JSON /
+Mermaid network graphs / PyMOL visualisation scripts.
 
-**零依赖**：核心计算只用 Python 标准库，不需要 PyMOL、不需要 numpy、
-不需要 PLIP。PyMOL 只在需要渲染脚本时才作为可选依赖出现。
+**No dependencies**: the core computation uses only the Python standard library — no PyMOL, no numpy,
+no PLIP. PyMOL appears only as an optional dependency for rendering the scripts.
 
-用法::
+Usage::
 
-    # 分析两条链之间的接触
+    # Analyse contacts between two chains
     python analyze_contacts.py --input complex.pdb --chains A B --output out/
 
-    # 所有链两两分析 + 生成 PyMOL 脚本
+    # Analyse all chain pairs + generate a PyMOL script
     python analyze_contacts.py --input complex.pdb --output out/ --make-pymol
 
-    # 只要接触类型统计
+    # Contact type statistics only
     python analyze_contacts.py --input complex.pdb --chains A B --json out/contacts.json
 
-从老仓库 ``pymol_show/`` 移植时修掉的问题
+Problems fixed when porting from the legacy ``pymol_show/`` repository
 ------------------------------------------
-1. **必须启动 PyMOL GUI** —— 老脚本全部以 ``pymol.finish_launching(['pymol'])``
-   开头，且在最后 ``cmd.zoom()``。这意味着：无法 headless 运行、
-   无 PyMOL 的机器上完全跑不了、CI 里无法测试。本技能把几何计算
-   与 PyMOL 渲染彻底分离 —— 分析部分纯 Python，PyMOL 脚本是**生成物**
-   而不是运行依赖。
-2. **硬编码个人路径** —— 老脚本写死 ``C:\\Users\\DELL\\Desktop\\1.pdb``。
-   现在全部走命令行参数。
-3. **分类表互相矛盾** —— ``donors``/``acceptors`` 在不同脚本里不一样，
-   ASP/GLU 在一处被当供体。已统一到 :mod:`contact_chemistry`。
-4. **文件名带空格** —— 老脚本名如 ``interaction count.py``、``hbond count.py``，
-   在 shell 里必须加引号，且 PyMOL 的 ``run`` 命令对带空格路径的处理
-   也容易出问题。现在文件名全部是合法的 Python 模块名。
-5. **PLIP 结果汇总靠固定路径** —— 老 ``use plip find interact region.py``
-   读 ``C:\\Users\\DELL\\Desktop\\output\\*\\interaction_residues.txt``。
-   现在支持目录扫描，且 PLIP 报告解析由既有的 ``protein-interactions``
-   技能负责（避免重复实现）。
+1. **The PyMOL GUI had to be launched** — every legacy script began with ``pymol.finish_launching(['pymol'])``
+   and ended with ``cmd.zoom()``. This meant: no headless runs,
+   no runs at all on machines without PyMOL, and no tests in CI. This skill fully separates the geometry
+   from PyMOL rendering — the analysis is pure Python, and the PyMOL script is an **output**
+   rather than a runtime dependency.
+2. **Hard-coded personal paths** — legacy scripts hard-coded ``C:\\Users\\DELL\\Desktop\\1.pdb``.
+   Everything now goes through command-line arguments.
+3. **Contradictory classification tables** — ``donors``/``acceptors`` differed between scripts,
+   and ASP/GLU were treated as donors in one place. Now unified in :mod:`contact_chemistry`.
+4. **File names with spaces** — legacy script names such as ``interaction count.py`` and ``hbond count.py``
+   needed quoting in the shell, and PyMOL's ``run`` command also handles paths with spaces
+   poorly. All file names are now valid Python module names.
+5. **PLIP result aggregation relied on fixed paths** — the legacy ``use plip find interact region.py``
+   read ``C:\\Users\\DELL\\Desktop\\output\\*\\interaction_residues.txt``.
+   Directory scanning is now supported, and PLIP report parsing is handled by the existing ``protein-interactions``
+   skill (to avoid a duplicate implementation).
 """
 
 from __future__ import annotations
@@ -72,14 +72,14 @@ LOGGER = get_logger("bioagent.pymol-structure-visualization")
 SKILL_NAME = "pymol-structure-visualization"
 
 
-# ---------------------------------------------------------------- PDB 读取
+# ---------------------------------------------------------------- PDB reading
 
 
 def _load_atoms(pdb_path: Path) -> tuple[list[AtomRef], dict]:
-    """读取 PDB 文件，返回原子列表与结构概要。
+    """Read a PDB file and return the atom list and a structure summary.
 
-    优先用 ``protein-structure`` 技能自带的 PDB 解析器（零依赖）；
-    不可用时退回本模块的精简解析。
+    Uses the PDB parser bundled with the ``protein-structure`` skill first (no dependencies);
+    falls back to this module's minimal parser if it is unavailable.
     """
     try:
         from pdb_parser import parse_pdb_file
@@ -105,12 +105,12 @@ def _load_atoms(pdb_path: Path) -> tuple[list[AtomRef], dict]:
         return atoms, summary
 
     except ImportError:
-        LOGGER.debug("protein-structure 的 pdb_parser 不可用，使用内置精简解析")
+        LOGGER.debug("pdb_parser from protein-structure unavailable; using the built-in minimal parser")
         return _load_atoms_fallback(pdb_path)
 
 
 def _load_atoms_fallback(pdb_path: Path) -> tuple[list[AtomRef], dict]:
-    """内置的精简 PDB 解析器（只取坐标，不做完整校验）。"""
+    """Built-in minimal PDB parser (coordinates only, no full validation)."""
     atoms: list[AtomRef] = []
     chains: set[str] = set()
     residues: set[tuple[str, int, str]] = set()
@@ -123,7 +123,7 @@ def _load_atoms_fallback(pdb_path: Path) -> tuple[list[AtomRef], dict]:
                 n_models += 1
                 continue
             if record == "ENDMDL":
-                # 只用第一个 MODEL
+                # Use only the first MODEL
                 if n_models >= 1:
                     break
                 continue
@@ -176,7 +176,7 @@ def _load_atoms_fallback(pdb_path: Path) -> tuple[list[AtomRef], dict]:
     return atoms, summary
 
 
-# ---------------------------------------------------------------- 分析
+# ---------------------------------------------------------------- analysis
 
 
 def _pair_record(
@@ -184,7 +184,7 @@ def _pair_record(
     include_histidine: bool,
     include_ambiguous_donors: bool,
 ) -> dict:
-    """把一个残基对转成记录字典（可能含多种相互作用类型）。"""
+    """Turn a residue pair into a record dictionary (may contain several interaction types)."""
     types = classify_pair_multi(
         pair.res_name_a, pair.res_name_b, pair.min_distance,
         include_histidine=include_histidine,
@@ -207,27 +207,27 @@ def _pair_record(
 
 
 def _res_sort(label: str) -> tuple:
-    """残基标签排序键（链 + 序号）。"""
+    """Sort key for residue labels (chain + number)."""
     chain = label.split(":")[0]
     rest = label.split(":")[1] if ":" in label else label
     digits = "".join(ch for ch in rest if ch.isdigit())
     return (chain, int(digits or 0))
 
 
-#: 配体接触类型的显示名与配色（单独处理，因为它不属于残基级化学类型）。
+#: Display name and colours for the ligand contact type (handled separately, as it is not a residue-level chemistry type).
 LIGAND_STYLE = {
     "name": LIGAND_CONTACT,
-    "label": "配体接触",
+    "label": "Ligand contact",
     "color": "#7F7F7F",
     "pymol_color": "grey",
 }
 
 
 def _count_by_type(records: list[dict]) -> dict[str, int]:
-    """按相互作用类型统计接触数量。
+    """Count contacts per interaction type.
 
-    一个残基对可能有多个类型（例如盐桥 + 氢键），分别计入各自类型。
-    配体接触（``Ligand_contact``）单独占一个计数位。
+    A residue pair can have several types (e.g. salt bridge + hydrogen bond); each is counted under its own type.
+    Ligand contacts (``Ligand_contact``) have their own counter.
     """
     by_type: dict[str, int] = {rule.name: 0 for rule in INTERACTION_TYPES}
     by_type[LIGAND_CONTACT] = 0
@@ -238,7 +238,7 @@ def _count_by_type(records: list[dict]) -> dict[str, int]:
 
 
 def _type_label(type_name: str) -> str:
-    """类型的中文显示名。"""
+    """Display name of a type."""
     for rule in INTERACTION_TYPES:
         if rule.name == type_name:
             return rule.label
@@ -256,7 +256,7 @@ def _analyze(
     include_histidine: bool,
     include_ambiguous_donors: bool,
 ) -> dict:
-    """执行接触分析，返回完整结果字典。"""
+    """Run the contact analysis and return the full result dictionary."""
     detector = ContactDetector(
         max_distance=max_distance,
         include_hetero=include_hetero,
@@ -275,10 +275,10 @@ def _analyze(
             record["chain_pair"] = f"{chain_a}-{chain_b}"
             all_records.append(record)
 
-    # 按类型统计（一个残基对可能有多个类型，分别计入）
+    # Count by type (a residue pair may have several types, each counted)
     by_type = _count_by_type(all_records)
 
-    # 热点残基（参与相互作用最多）
+    # Hotspot residues (taking part in the most interactions)
     hotspot_a: dict[str, int] = {}
     hotspot_b: dict[str, int] = {}
     for record in all_records:
@@ -302,11 +302,11 @@ def _analyze(
     }
 
 
-# ---------------------------------------------------------------- 输出
+# ---------------------------------------------------------------- output
 
 
 def _write_csv(records: list[dict], path: Path) -> Path:
-    """写出接触明细 CSV。"""
+    """Write the contact detail CSV."""
     path.parent.mkdir(parents=True, exist_ok=True)
     columns = [
         "Chain_Pair", "ChainA", "ResnA", "ResiA", "ChainB", "ResnB", "ResiB",
@@ -329,17 +329,17 @@ def _write_csv(records: list[dict], path: Path) -> Path:
 
 
 def _write_summary_csv(result: dict, path: Path) -> Path:
-    """写出按类型的统计 CSV。"""
+    """Write the per-type summary CSV."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["Interaction_Type", "Label_CN", "Count"])
+        writer.writerow(["Interaction_Type", "Label", "Count"])
         for name, count in result["summary"]["by_type"].items():
             writer.writerow([name, _type_label(name), count])
     return path
 
 
-#: Mermaid 节点配色（按主要类型）。
+#: Mermaid node colours (by primary type).
 MERMAID_COLORS = {
     "Hydrogen_bond": "#4C78A8",
     "Salt_bridge": "#F58518",
@@ -349,7 +349,7 @@ MERMAID_COLORS = {
     LIGAND_CONTACT: "#7F7F7F",
 }
 
-#: PyMOL 配色（按主要类型）。
+#: PyMOL colours (by primary type).
 PYMOL_COLORS = {
     "Hydrogen_bond": "marine",
     "Salt_bridge": "orange",
@@ -361,18 +361,18 @@ PYMOL_COLORS = {
 
 
 def _write_mermaid(result: dict, path: Path, max_nodes: int = 30) -> Path:
-    """生成 Mermaid 网络图。"""
+    """Build the Mermaid network graph."""
     path.parent.mkdir(parents=True, exist_ok=True)
 
     colors = MERMAID_COLORS
 
     contacts = [r for r in result["contacts"] if r["interaction_types"]]
-    # 优先展示多类型与近距离的接触
+    # Show multi-type and short-distance contacts first
     contacts.sort(key=lambda r: (-len(r["interaction_types"]), r["min_distance"]))
     contacts = contacts[:max_nodes]
 
     lines = ["graph LR"]
-    lines.append("    %% 链间残基接触网络（由 pymol-structure-visualization 生成）")
+    lines.append("    %% Inter-chain residue contact network (generated by pymol-structure-visualization)")
 
     for record in contacts:
         label_a = record["label_a"].replace(":", "_")
@@ -392,9 +392,9 @@ def _write_mermaid(result: dict, path: Path, max_nodes: int = 30) -> Path:
 
 
 def _write_pymol(result: dict, path: Path) -> Path:
-    """生成 PyMOL 交互式可视化脚本。
+    """Build an interactive PyMOL visualisation script.
 
-    这是**产物**而不是依赖 —— 用户在有 PyMOL 的机器上执行它即可。
+    This is an **output**, not a dependency — run it on a machine that has PyMOL.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -406,18 +406,18 @@ def _write_pymol(result: dict, path: Path) -> Path:
     colors = PYMOL_COLORS
 
     lines = [
-        "# 由 pymol-structure-visualization 生成 —— PyMOL 交互式可视化脚本",
+        "# Generated by pymol-structure-visualization — interactive PyMOL visualisation script",
         "#",
-        "# 运行方式：",
+        "# How to run:",
         "#   pymol -r this_script.pml",
-        "#   或在已打开的 PyMOL 里：run this_script.pml",
+        "#   or in an open PyMOL session: run this_script.pml",
         "",
         "from pymol import cmd",
         "",
-        "# 载入结构（按需改成你的路径）",
+        "# Load the structure (change to your path as needed)",
         "# cmd.load('complex.pdb', 'complex')",
         "",
-        "# 选中并标注接触残基",
+        "# Select and label contact residues",
         "cmd.set('dash_gap', 0.3)",
         "cmd.set('dash_radius', 0.15)",
         "cmd.set('label_size', 14)",
@@ -431,7 +431,7 @@ def _write_pymol(result: dict, path: Path) -> Path:
         labels = [r["label_a"] for r in records] + [r["label_b"] for r in records]
         unique = sorted(set(labels))
         selection = " or ".join(unique)
-        lines.append(f"# --- {type_name}（{len(records)} 对）---")
+        lines.append(f"# --- {type_name} ({len(records)} pairs) ---")
         lines.append(f"cmd.select('{type_name}_res', '({selection})')")
         lines.append(f"cmd.color('{color}', '{type_name}_res')")
         lines.append(f"cmd.show('sticks', '{type_name}_res')")
@@ -439,11 +439,11 @@ def _write_pymol(result: dict, path: Path) -> Path:
         lines.append("")
 
     lines.extend([
-        "# 显示所有接触残基",
+        "# Show all contact residues",
         "cmd.show('sticks', 'all and not polymer.hydrophobic')",
         "cmd.zoom('all')",
         "",
-        "# 导出图片（需要时取消注释）",
+        "# Export an image (uncomment when needed)",
         "# cmd.png('contacts.png', width=1600, height=1200, dpi=300, ray=1)",
     ])
 
@@ -452,13 +452,13 @@ def _write_pymol(result: dict, path: Path) -> Path:
 
 
 def _write_pymol_contacts(result: dict, path: Path) -> Path:
-    """生成基于 ``distance`` 的接触绘制脚本（复刻老仓库的 dash 风格）。"""
+    """Build a ``distance``-based contact drawing script (reproduces the dashed style of the legacy repository)."""
     path.parent.mkdir(parents=True, exist_ok=True)
 
     lines = [
-        "# 链间接触绘制脚本（pymol-structure-visualization）",
+        "# Inter-chain contact drawing script (pymol-structure-visualization)",
         "#",
-        "# 用 distance 对象画出原子间的虚线，并按类型着色。",
+        "# Draws dashed distance objects between atoms, coloured by type.",
         "",
         "from pymol import cmd",
         "",
@@ -491,68 +491,68 @@ def _write_pymol_contacts(result: dict, path: Path) -> Path:
     return path
 
 
-# ---------------------------------------------------------------- 主入口
+# ---------------------------------------------------------------- main entry point
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """构造命令行解析器。"""
+    """Build the command-line parser."""
     parser = cli_parser(
         prog=SKILL_NAME,
-        description="从 PDB 文件分析链间残基接触，输出 CSV/JSON/Mermaid/PyMOL 脚本",
+        description="Analyse inter-chain residue contacts from a PDB file and write CSV/JSON/Mermaid/PyMOL scripts",
         skill=SKILL_NAME,
     )
-    parser.add_argument("--input", required=True, metavar="PDB", help="PDB 结构文件")
-    parser.add_argument("--output", metavar="DIR", help="输出目录（默认写到输入文件同级）")
-    parser.add_argument("--chains", nargs="+", metavar="ID", help="要分析的链对，如 A B（默认全部链两两）")
+    parser.add_argument("--input", required=True, metavar="PDB", help="PDB structure file")
+    parser.add_argument("--output", metavar="DIR", help="output directory (default: next to the input file)")
+    parser.add_argument("--chains", nargs="+", metavar="ID", help="chain pair to analyse, e.g. A B (default: all chain pairs)")
     parser.add_argument("--max-distance", type=float, default=DEFAULT_MAX_DISTANCE,
-                        help="最大接触距离（Å，默认 6.0）")
+                        help="maximum contact distance (Å, default 6.0)")
     parser.add_argument("--exclude-hetero", action="store_true",
-                        help="忽略 HETATM（水、离子、配体）")
+                        help="ignore HETATM records (water, ions, ligands)")
     parser.add_argument("--include-hydrogen", action="store_true",
-                        help="把氢原子也算进去（默认忽略）")
+                        help="include hydrogen atoms (ignored by default)")
     parser.add_argument("--include-histidine", action="store_true",
-                        help="把 HIS 当作正电残基（影响盐桥与阳离子-π 计数）")
+                        help="treat HIS as positively charged (affects salt-bridge and cation-π counts)")
     parser.add_argument("--include-ambiguous-donors", action="store_true",
-                        help="把 ASP/GLU 也当作弱氢键供体")
+                        help="also treat ASP/GLU as weak hydrogen-bond donors")
     parser.add_argument("--min-distance", type=float, default=0.0,
-                        help="只报告距离不小于此值的接触（Å）")
-    parser.add_argument("--make-mermaid", action="store_true", help="生成 Mermaid 网络图")
-    parser.add_argument("--make-pymol", action="store_true", help="生成 PyMOL 可视化脚本")
+                        help="only report contacts at least this far apart (Å)")
+    parser.add_argument("--make-mermaid", action="store_true", help="generate the Mermaid network graph")
+    parser.add_argument("--make-pymol", action="store_true", help="generate the PyMOL visualisation script")
     parser.add_argument("--make-pymol-contacts", action="store_true",
-                        help="生成基于 distance 的接触绘制脚本")
-    parser.add_argument("--json", metavar="PATH", help="把完整结果写成 JSON")
+                        help="generate the distance-based contact drawing script")
+    parser.add_argument("--json", metavar="PATH", help="write the full results as JSON")
     return parser
 
 
 def main(args: argparse.Namespace) -> int:
-    """主入口。"""
+    """Main entry point."""
     pdb_path = Path(args.input)
     if not pdb_path.exists():
-        raise SkillError(f"输入文件不存在: {pdb_path}")
+        raise SkillError(f"input file does not exist: {pdb_path}")
 
     output_dir = Path(args.output) if args.output else pdb_path.parent / f"{pdb_path.stem}_contacts"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    LOGGER.info("读取结构: %s", pdb_path)
+    LOGGER.info("Reading structure: %s", pdb_path)
     atoms, summary = _load_atoms(pdb_path)
     LOGGER.info(
-        "结构概要: %d 链 / %d 残基 / %d 原子（解析器: %s）",
+        "Structure summary: %d chain(s) / %d residue(s) / %d atom(s) (parser: %s)",
         summary.get("n_chains", 0), summary.get("n_residues", 0),
         summary.get("n_atoms", 0), summary.get("source", "?"),
     )
 
     available_chains = sorted({atom.chain_id for atom in atoms})
     if not available_chains:
-        raise SkillError(f"文件里没有找到任何原子: {pdb_path}")
+        raise SkillError(f"no atoms found in file: {pdb_path}")
 
-    # 决定要分析的链对
+    # Decide which chain pairs to analyse
     if args.chains:
         if len(args.chains) != 2:
-            raise SkillError("--chains 需要恰好两个链标识（如 A B）")
+            raise SkillError("--chains needs exactly two chain identifiers (e.g. A B)")
         chain_a, chain_b = args.chains
         missing = [c for c in (chain_a, chain_b) if c not in available_chains]
         if missing:
-            raise SkillError(f"结构里没有链 {missing}（可用: {available_chains}）")
+            raise SkillError(f"chain {missing} not in structure (available: {available_chains})")
         chain_pairs = [(chain_a, chain_b)]
     else:
         chain_pairs = [
@@ -561,7 +561,7 @@ def main(args: argparse.Namespace) -> int:
             for j in range(i + 1, len(available_chains))
         ]
 
-    LOGGER.info("分析链对: %s", ", ".join(f"{a}-{b}" for a, b in chain_pairs))
+    LOGGER.info("Analysing chain pairs: %s", ", ".join(f"{a}-{b}" for a, b in chain_pairs))
 
     result = _analyze(
         atoms=atoms,
@@ -573,7 +573,7 @@ def main(args: argparse.Namespace) -> int:
         include_ambiguous_donors=args.include_ambiguous_donors,
     )
 
-    # 距离下限过滤
+    # Lower distance limit filter
     if args.min_distance > 0:
         result["contacts"] = [
             r for r in result["contacts"] if r["min_distance"] >= args.min_distance
@@ -585,19 +585,19 @@ def main(args: argparse.Namespace) -> int:
 
     summary_out = result["summary"]
     LOGGER.info(
-        "接触对 %d 个（已分类 %d，未分类 %d）",
+        "%d contact pair(s) (%d classified, %d unclassified)",
         summary_out["n_contacts"], summary_out["n_typed"], summary_out["n_untyped"],
     )
     for type_name, count in summary_out["by_type"].items():
         LOGGER.info("  %-16s %d", type_name, count)
 
-    # 写输出
+    # Write outputs
     written: list[str] = []
 
     if result["contacts"]:
         csv_path = _write_csv(result["contacts"], output_dir / "contacts.csv")
         written.append(str(csv_path))
-        LOGGER.info("接触明细 → %s", csv_path)
+        LOGGER.info("Contact details → %s", csv_path)
 
     summary_csv = _write_summary_csv(result, output_dir / "contact_summary.csv")
     written.append(str(summary_csv))
@@ -605,17 +605,17 @@ def main(args: argparse.Namespace) -> int:
     if args.make_mermaid:
         path = _write_mermaid(result, output_dir / "contact_network.mmd")
         written.append(str(path))
-        LOGGER.info("Mermaid 网络图 → %s", path)
+        LOGGER.info("Mermaid network graph → %s", path)
 
     if args.make_pymol:
         path = _write_pymol(result, output_dir / "visualize_contacts.pml")
         written.append(str(path))
-        LOGGER.info("PyMOL 标注脚本 → %s", path)
+        LOGGER.info("PyMOL annotation script → %s", path)
 
     if args.make_pymol_contacts:
         path = _write_pymol_contacts(result, output_dir / "draw_contacts.pml")
         written.append(str(path))
-        LOGGER.info("PyMOL 接触绘制脚本 → %s", path)
+        LOGGER.info("PyMOL contact drawing script → %s", path)
 
     json_path = Path(args.json) if args.json else output_dir / "contacts.json"
     json_path.parent.mkdir(parents=True, exist_ok=True)
@@ -623,9 +623,9 @@ def main(args: argparse.Namespace) -> int:
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     written.append(str(json_path))
-    LOGGER.info("完整结果 → %s", json_path)
+    LOGGER.info("Full results → %s", json_path)
 
-    LOGGER.info("共写出 %d 个文件", len(written))
+    LOGGER.info("Wrote %d file(s) in total", len(written))
     return 0
 
 

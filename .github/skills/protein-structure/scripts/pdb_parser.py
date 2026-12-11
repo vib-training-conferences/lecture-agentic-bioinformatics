@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""纯 Python PDB 解析器（不依赖 BioPython）。
+"""Pure-Python PDB parser (no BioPython).
 
-按 PDB v3.3 原子记录的固定列定义逐行解析 ``ATOM`` / ``HETATM`` 记录，
-构建 ``Structure -> Model -> Chain -> Residue -> Atom`` 的层级结构，
-并提供原子类型统计、几何量（回旋半径 / 陀螺张量 / 瞬时偶极）等计算。
+Parses ``ATOM`` / ``HETATM`` records line by line using the fixed-column definition of PDB v3.3 atom records,
+builds a ``Structure -> Model -> Chain -> Residue -> Atom`` hierarchy,
+and provides atom-type statistics and geometric quantities (radius of gyration / gyration tensor / instantaneous dipole).
 
-固定列（0-based 切片）::
+Fixed columns (0-based slices)::
 
     record      [0:6]
     serial      [6:11]
@@ -46,7 +46,7 @@ __all__ = [
     "angle_between",
 ]
 
-# 标准氨基酸三字母 -> 单字母
+# Standard amino acids, three-letter -> one-letter code
 AA3_TO_AA1 = {
     "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C",
     "GLN": "Q", "GLU": "E", "GLY": "G", "HIS": "H", "ILE": "I",
@@ -55,10 +55,10 @@ AA3_TO_AA1 = {
     "MSE": "M", "SEC": "U", "PYL": "O",
 }
 
-# 常见残基的骨架原子名（用于二级结构计算）
+# Backbone atom names of common residues (used for secondary-structure calculation)
 BACKBONE_ATOMS = ("N", "CA", "C", "O", "OXT")
 
-# 各元素的有效共价半径（Å），用于 SASA/接触判据
+# Effective covalent radius per element (Å), for SASA/contact criteria
 VDW_RADII = {
     "H": 1.20, "C": 1.70, "N": 1.55, "O": 1.52, "S": 1.80,
     "P": 1.80, "F": 1.47, "CL": 1.75, "BR": 1.85, "I": 1.98,
@@ -68,7 +68,7 @@ VDW_RADII = {
 
 
 def _safe_float(text: str, default: float = 0.0) -> float:
-    """把定宽字段转成 float，失败时返回默认值。"""
+    """Convert a fixed-width field to float; return the default on failure."""
     try:
         return float(text.strip())
     except (TypeError, ValueError):
@@ -76,7 +76,7 @@ def _safe_float(text: str, default: float = 0.0) -> float:
 
 
 def _safe_int(text: str, default: int = 0) -> int:
-    """把定宽字段转成 int，失败时返回默认值。"""
+    """Convert a fixed-width field to int; return the default on failure."""
     try:
         return int(text.strip())
     except (TypeError, ValueError):
@@ -85,21 +85,21 @@ def _safe_int(text: str, default: int = 0) -> int:
 
 @dataclass
 class Atom:
-    """单个原子。
+    """A single atom.
 
     Attributes:
-        serial: 原子序号。
-        name: 原子名（已去除空白）。
-        alt_loc: 交替位置标记。
-        res_name: 残基名。
-        chain_id: 链标识。
-        res_seq: 残基序号。
-        icode: 插入码。
-        coord: ``(x, y, z)`` 坐标。
-        occupancy: 占据率。
-        bfactor: B 因子。
-        element: 元素符号。
-        hetatm: 是否来自 HETATM 记录。
+        serial: atom serial number.
+        name: atom name (whitespace stripped).
+        alt_loc: alternate location indicator.
+        res_name: residue name.
+        chain_id: chain identifier.
+        res_seq: residue sequence number.
+        icode: insertion code.
+        coord: ``(x, y, z)`` coordinates.
+        occupancy: occupancy.
+        bfactor: B-factor.
+        element: element symbol.
+        hetatm: whether the atom comes from a HETATM record.
     """
 
     serial: int
@@ -137,17 +137,17 @@ class Atom:
 
     @property
     def radius(self) -> float:
-        """原子的范德华半径（未知元素取碳的值）。"""
+        """Van der Waals radius of the atom (carbon's value for unknown elements)."""
         return VDW_RADII.get(self.element.upper(), 1.70)
 
     def distance_to(self, other: Atom) -> float:
-        """到另一个原子的欧氏距离（Å）。"""
+        """Euclidean distance to another atom (Å)."""
         return math.dist(self.coord, other.coord)
 
 
 @dataclass
 class Residue:
-    """一个残基（按 ``(chain_id, res_seq, icode)`` 唯一）。"""
+    """A residue (unique by ``(chain_id, res_seq, icode)``)."""
 
     res_name: str
     res_seq: int
@@ -157,7 +157,7 @@ class Residue:
     hetatm: bool = False
 
     def get(self, name: str) -> Optional[Atom]:
-        """按原子名取原子（大小写不敏感），取不到返回 None。"""
+        """Get an atom by name (case-insensitive); None if not found."""
         upper = name.upper()
         for atom in self.atoms:
             if atom.name.upper() == upper:
@@ -166,26 +166,26 @@ class Residue:
 
     @property
     def atoms_dict(self) -> dict[str, Atom]:
-        """原子名 -> 原子 的映射。"""
+        """Mapping of atom name -> atom."""
         return {a.name: a for a in self.atoms}
 
     @property
     def is_standard(self) -> bool:
-        """是否为标准氨基酸（含 MSE 变体）。"""
+        """Whether this is a standard amino acid (including the MSE variant)."""
         return self.res_name in AA3_TO_AA1
 
     @property
     def one_letter(self) -> str:
-        """单字母代码，非标准残基用 ``X``。"""
+        """One-letter code; ``X`` for non-standard residues."""
         return AA3_TO_AA1.get(self.res_name, "X")
 
     @property
     def label(self) -> str:
-        """人类可读标签，如 ``A:TYR42``。"""
+        """Human-readable label, e.g. ``A:TYR42``."""
         return f"{self.chain_id}:{self.res_name}{self.res_seq}{self.icode.strip()}"
 
     def backbone(self) -> dict[str, tuple[float, float, float]]:
-        """返回骨架原子坐标字典（仅包含实际存在的原子）。"""
+        """Return a dictionary of backbone atom coordinates (only atoms that are present)."""
         out: dict[str, tuple[float, float, float]] = {}
         for name in ("N", "CA", "C", "O"):
             atom = self.get(name)
@@ -194,7 +194,7 @@ class Residue:
         return out
 
     def centroid(self) -> tuple[float, float, float]:
-        """残基所有原子的几何中心。"""
+        """Geometric centre of all atoms of the residue."""
         if not self.atoms:
             return (0.0, 0.0, 0.0)
         n = len(self.atoms)
@@ -207,7 +207,7 @@ class Residue:
 
 @dataclass
 class Chain:
-    """一条链（同一 ``chain_id`` 的残基集合）。"""
+    """A chain (the residues sharing one ``chain_id``)."""
 
     chain_id: str
     residues: list[Residue] = field(default_factory=list)
@@ -224,13 +224,13 @@ class Chain:
         return sum(len(r.atoms) for r in self.residues)
 
     def sequence(self, only_standard: bool = True) -> str:
-        """输出单字母序列。"""
+        """Return the one-letter sequence."""
         return "".join(r.one_letter for r in self.residues if (r.is_standard or not only_standard))
 
 
 @dataclass
 class Model:
-    """一个模型（PDB 可含多个 MODEL 记录，通常为 NMR 多模型）。"""
+    """A model (a PDB file can have several MODEL records, usually NMR ensembles)."""
 
     model_id: int
     chains: list[Chain] = field(default_factory=list)
@@ -251,7 +251,7 @@ class Model:
         return sum(c.n_atoms for c in self.chains)
 
     def chain(self, chain_id: str) -> Optional[Chain]:
-        """按 ID 取链。"""
+        """Get a chain by ID."""
         for c in self.chains:
             if c.chain_id == chain_id:
                 return c
@@ -260,7 +260,7 @@ class Model:
 
 @dataclass
 class Structure:
-    """整个结构文件。"""
+    """The whole structure file."""
 
     structure_id: str
     models: list[Model] = field(default_factory=list)
@@ -268,7 +268,7 @@ class Structure:
 
     @property
     def model(self) -> Model:
-        """第一个模型（没有模型时返回空模型）。"""
+        """The first model (an empty model if there is none)."""
         return self.models[0] if self.models else Model(model_id=1)
 
     @property
@@ -288,15 +288,15 @@ class Structure:
         return self.model.n_atoms
 
     def atoms(self) -> list[Atom]:
-        """第一个模型的所有原子。"""
+        """All atoms of the first model."""
         return [a for chain in self.model for res in chain for a in res.atoms]
 
     def residues(self) -> list[Residue]:
-        """第一个模型的所有残基。"""
+        """All residues of the first model."""
         return [r for chain in self.model for r in chain]
 
     def summary(self) -> dict:
-        """返回结构概要字典。"""
+        """Return a structure summary dictionary."""
         chains = self.model.chains
         return {
             "structure_id": self.structure_id,
@@ -315,7 +315,7 @@ class Structure:
 
 
 def element_statistics(atoms: Iterable[Atom]) -> dict[str, int]:
-    """统计各元素的原子数量（按元素符号排序）。"""
+    """Count atoms per element (sorted by element symbol)."""
     counts: dict[str, int] = {}
     for atom in atoms:
         key = atom.element.upper() or atom.name[0].upper()
@@ -324,7 +324,7 @@ def element_statistics(atoms: Iterable[Atom]) -> dict[str, int]:
 
 
 def angle_between(v1: tuple[float, float, float], v2: tuple[float, float, float]) -> float:
-    """两个向量的夹角（度）。"""
+    """Angle between two vectors (degrees)."""
     n1 = math.sqrt(sum(c * c for c in v1))
     n2 = math.sqrt(sum(c * c for c in v2))
     if n1 == 0.0 or n2 == 0.0:
@@ -340,14 +340,14 @@ def dihedral_angle(
     p2: tuple[float, float, float],
     p3: tuple[float, float, float],
 ) -> float:
-    """计算四点二面角（度，范围 -180 ~ +180）。
+    """Compute the dihedral angle of four points (degrees, range -180 to +180).
 
-    采用 IUPAC 约定：扭转角是 ``p0-p1-p2-p3`` 绕 ``p1→p2`` 轴的旋转角，
-    从 ``p1`` 看向 ``p2`` 时为负（例如 α-螺旋的 φ ≈ -57°、ψ ≈ -47°）。
+    IUPAC convention: the torsion angle is the rotation of ``p0-p1-p2-p3`` about the ``p1→p2`` axis,
+    negative when viewed from ``p1`` towards ``p2`` (e.g. α-helix φ ≈ -57°, ψ ≈ -47°).
 
-    实现基于投影法：把 ``p0-p1`` 与 ``p3-p2`` 都投影到垂直于主轴
-    ``p1→p2`` 的平面上，投影向量的夹角即为扭转角；符号由
-    ``(主轴 × 投影1) · 投影2`` 的正负决定。
+    Implemented by projection: ``p0-p1`` and ``p3-p2`` are both projected onto the plane perpendicular to the
+    ``p1→p2`` axis; the angle between the projected vectors is the torsion angle; its sign is given by
+    the sign of ``(axis × projection1) · projection2``.
     """
     b0 = (p0[0] - p1[0], p0[1] - p1[1], p0[2] - p1[2])
     b1 = (p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2])
@@ -358,10 +358,10 @@ def dihedral_angle(
         return 0.0
     axis = (b1[0] / b1_len, b1[1] / b1_len, b1[2] / b1_len)
 
-    # v: b0 在垂直于 axis 平面内的投影（指向 p0 一侧）
+    # v: projection of b0 onto the plane perpendicular to the axis (pointing towards p0)
     d0 = sum(b0[i] * axis[i] for i in range(3))
     v = (b0[0] - d0 * axis[0], b0[1] - d0 * axis[1], b0[2] - d0 * axis[2])
-    # w: b2 在垂直于 axis 平面内的投影
+    # w: projection of b2 onto the plane perpendicular to the axis
     d2 = sum(b2[i] * axis[i] for i in range(3))
     w = (b2[0] - d2 * axis[0], b2[1] - d2 * axis[1], b2[2] - d2 * axis[2])
 
@@ -376,7 +376,7 @@ def dihedral_angle(
 
 
 def _parse_atom_line(line: str, serial_hint: int) -> Optional[Atom]:
-    """解析一行 ATOM/HETATM 记录。"""
+    """Parse one ATOM/HETATM record line."""
     if len(line) < 54:
         return None
     record = line[0:6].strip()
@@ -400,7 +400,7 @@ def _parse_atom_line(line: str, serial_hint: int) -> Optional[Atom]:
     if len(line) >= 78:
         element = line[76:78].strip().upper()
     if not element:
-        # PDB 中 element 字段常留空，此时从原子名推断（首字母为数字时取第二位）
+        # The element field is often blank in PDB files; infer it from the atom name (use the second character if the first is a digit)
         raw = line[12:16]
         stripped = raw.strip()
         element = stripped[0].upper() if stripped else "X"
@@ -424,14 +424,14 @@ def _parse_atom_line(line: str, serial_hint: int) -> Optional[Atom]:
 
 
 def parse_pdb_text(text: str, structure_id: str = "structure") -> Structure:
-    """从 PDB 文本解析出 :class:`Structure`。
+    """Parse a :class:`Structure` from PDB text.
 
-    处理要点：
+    Key points:
 
-    - 只保留 ``ATOM`` / ``HETATM`` 记录；
-    - 交替位置（altLoc）只取 ``' '``、``'A'`` 或第一个出现的构象；
-    - 同一 ``(chain, resSeq, iCode)`` 的原子合并到同一残基；
-    - ``MODEL`` / ``ENDMDL`` 记录切分多模型。
+    - only ``ATOM`` / ``HETATM`` records are kept;
+    - for alternate locations (altLoc) only ``' '``, ``'A'`` or the first conformer seen is kept;
+    - atoms with the same ``(chain, resSeq, iCode)`` are merged into one residue;
+    - ``MODEL`` / ``ENDMDL`` records split multiple models.
     """
     structure = Structure(structure_id=structure_id)
     current_model: Optional[Model] = None
@@ -470,7 +470,7 @@ def parse_pdb_text(text: str, structure_id: str = "structure") -> Structure:
         atom = _parse_atom_line(line, serial_hint)
         if atom is None:
             continue
-        # 交替位置：只保留主构象
+        # Alternate locations: keep only the primary conformer
         if atom.alt_loc not in ("", "A", "1"):
             continue
 
@@ -498,7 +498,7 @@ def parse_pdb_text(text: str, structure_id: str = "structure") -> Structure:
             residue_index[key] = residue
             chain.residues.append(residue)
 
-        # 同一原子名重复出现（多模型或多重占据）时保留第一个
+        # If an atom name repeats (multiple models or multiple occupancy), keep the first
         if residue.get(atom.name) is None:
             residue.atoms.append(atom)
 
@@ -506,20 +506,20 @@ def parse_pdb_text(text: str, structure_id: str = "structure") -> Structure:
 
 
 def parse_pdb_file(path: Union[str, Path]) -> Structure:
-    """解析单个 PDB 文件。"""
+    """Parse a single PDB file."""
     p = Path(path)
     text = p.read_text(encoding="utf-8", errors="replace")
     return parse_pdb_text(text, structure_id=p.stem)
 
 
 def _main(argv: Optional[list[str]] = None) -> int:
-    """命令行入口：解析 PDB 并打印结构概要。"""
+    """Command-line entry point: parse a PDB file and print the structure summary."""
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="pdb_parser", description="纯 Python PDB 解析器（命令行自检工具）"
+        prog="pdb_parser", description="Pure-Python PDB parser (command-line self-check)"
     )
-    parser.add_argument("input", help="PDB 文件路径")
+    parser.add_argument("input", help="path to a PDB file")
     args = parser.parse_args(argv)
 
     structure = parse_pdb_file(args.input)

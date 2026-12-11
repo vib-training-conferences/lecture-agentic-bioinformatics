@@ -1,87 +1,87 @@
-# 常见问题与排错
+# Common problems and troubleshooting
 
-本文按"症状 → 原因 → 处理"的格式整理 `protein-structure` 技能的实际故障模式。
+This document collects the real failure modes of the `protein-structure` skill in the format "symptom → cause → remedy".
 
-## 1. 解析类问题
+## 1. Parsing problems
 
-### 症状：`未解析到任何原子记录`
+### Symptom: `no atom records parsed`
 
-**原因**：输入文件不是 PDB 格式，或使用了列偏移不同的格式。
+**Cause**: the input file is not in PDB format, or uses a format with different column offsets.
 
-**排查**：
+**Diagnosis**:
 
 ```bash
-head -5 your_file.pdb        # 前几行应含 ATOM/HETATM
+head -5 your_file.pdb        # the first lines should contain ATOM/HETATM
 awk 'substr($0,1,4)=="ATOM"' your_file.pdb | wc -l
 ```
 
-若 `ATOM` 记录存在但仍解析失败，检查文件是否为 **mmCIF**（`.cif` / `.pdbx`）格式。
-mmCIF 使用 `ATOM` 关键字而非 PDB 的固定列，本技能不解析 mmCIF。
+If `ATOM` records exist but parsing still fails, check whether the file is in **mmCIF** format (`.cif` / `.pdbx`).
+mmCIF uses the `ATOM` keyword but not PDB's fixed columns; the skill does not parse mmCIF.
 
-**处理**：先转换成 PDB 格式（`gemmi convert`、`pdb2pqr` 或
-`Bio.PDB.MMCIFParser` → `PDBIO`）。
+**Remedy**: convert to PDB format first (`gemmi convert`, `pdb2pqr` or
+`Bio.PDB.MMCIFParser` → `PDBIO`).
 
-### 症状：残基数远少于预期
+### Symptom: far fewer residues than expected
 
-**原因**：交替位置过滤过于激进，或文件只含 `MODEL` 记录而无 `ATOM`。
+**Cause**: alternate-location filtering is too aggressive, or the file contains only `MODEL` records and no `ATOM`.
 
-**排查**：统计不同 altLoc 的原子数：
+**Diagnosis**: count atoms per altLoc:
 
 ```bash
 awk '/^ATOM/ {print substr($0,17,1)}' your_file.pdb | sort | uniq -c
 ```
 
-**处理**：本技能默认保留主构象（altLoc 为空/`A`/`1`）。若结构只有 `B` 构象，
-需修改 `pdb_parser.py` 中 `_parse_atom_line` 之后的 altLoc 过滤条件。
+**Remedy**: by default the skill keeps the primary conformation (altLoc empty/`A`/`1`). If the structure has only a `B` conformation,
+change the altLoc filter after `_parse_atom_line` in `pdb_parser.py`.
 
-### 症状：链被拆成多段，或链 ID 混乱
+### Symptom: chains split into several pieces, or confused chain IDs
 
-**原因**：文件使用 `TER` 记录分段但复用同一 chainID，或采用 `segid` 而非 `chainID`。
+**Cause**: the file uses `TER` records to separate segments but reuses the same chainID, or uses `segid` instead of `chainID`.
 
-**排查**：
+**Diagnosis**:
 
 ```bash
 grep -c "^TER" your_file.pdb
 awk '/^ATOM/ {print substr($0,22,1)}' your_file.pdb | sort -u
 ```
 
-**处理**：本技能按 `(chain_id, res_seq, icode)` 唯一标识残基，因此同一 chainID
-下重复的残基号会被合并。遇到 `TER` 分段且 chainID 复用时，建议先用
-`pdb_selaltloc` / `pdb_split` 之类工具清理文件。
+**Remedy**: the skill identifies residues uniquely by `(chain_id, res_seq, icode)`, so repeated residue numbers under the same chainID
+are merged. With `TER`-separated segments that reuse a chainID, clean the file first with tools such as
+`pdb_selaltloc` / `pdb_split`.
 
-### 症状：元素统计里缺少某些原子 / 元素识别错误
+### Symptom: atoms missing from the element counts / wrong element identification
 
-**原因**：`element` 列（76-78）为空，且原子名推断失败。
+**Cause**: the `element` column (76-78) is empty and inference from the atom name failed.
 
-**处理**：本技能的推断规则（首字符为数字时取第二位）覆盖绝大多数情况。
-遇到特殊命名（如金属配位的 `HG` 表示汞）时，用 `awk` 检查：
+**Remedy**: the skill's inference rule (use the second character if the first is a digit) covers the vast majority of cases.
+For special names (e.g. `HG` meaning mercury in metal coordination), check with `awk`:
 
 ```bash
 awk '/^HETATM/ {print substr($0,77,2)}' your_file.pdb | sort -u
 ```
 
-### 症状：序列里出现 `X`
+### Symptom: `X` in the sequence
 
-**原因**：非标准残基（HETATM 修饰残基、MSI、SEC 等）。
+**Cause**: non-standard residues (HETATM modified residues, MSI, SEC, etc.).
 
-**处理**：属于预期行为。本技能把 MSE 映射为 M，其余非标准残基为 X。
-若需完整序列，应输出 `HETATM` 修饰残基。
+**Remedy**: this is expected behaviour. The skill maps MSE to M and other non-standard residues to X.
+For the complete sequence, output the `HETATM` modified residues.
 
-## 2. 二级结构类问题
+## 2. Secondary-structure problems
 
-### 症状：内置 DSSP 报告的螺旋含量为 0%，但结构明显是螺旋
+### Symptom: the built-in DSSP reports 0% helix, but the structure is clearly helical
 
-**原因**（按可能性排序）：
+**Causes** (most likely first):
 
-1. **结构缺少氢原子且重建失败**——若残基缺少 `N` 或 `CA`，无法重建氢。
-2. **链被 `TER` 打断**——`pos` 序列在片段边界不连续，`i → i+4` 的判定错位。
-3. **坐标是 nm 而非 Å**——Cα-Cα 距离变成 0.38 Å，氢键距离判据全部失效。
-4. **阈值过严**——`--hbond-energy -0.5` 对某些低分辨率结构太严格。
+1. **The structure lacks hydrogens and rebuilding failed** — if a residue lacks `N` or `CA`, the hydrogen cannot be rebuilt.
+2. **The chain is broken by `TER`** — the `pos` sequence is discontinuous at segment boundaries, misaligning the `i → i+4` assignment.
+3. **Coordinates are in nm, not Å** — Cα-Cα distances become 0.38 Å and all hydrogen-bond distance criteria fail.
+4. **Threshold too strict** — `--hbond-energy -0.5` is too strict for some low-resolution structures.
 
-**排查**：
+**Diagnosis**:
 
 ```bash
-# 检查 Cα-Cα 距离（应为 ~3.8 Å）
+# Check Cα-Cα distances (should be ~3.8 Å)
 python - <<'EOF'
 import sys; sys.path.insert(0, "skills/protein-structure/scripts")
 from pdb_parser import parse_pdb_file
@@ -94,128 +94,128 @@ for chain in s.model.chains:
 EOF
 ```
 
-若均值在 0.38 左右，说明单位是 nm（OpenMM 默认 nm 输出）。
+A mean around 0.38 means the units are nm (OpenMM writes nm by default).
 
-**处理**：
+**Remedy**:
 
-- 单位是 nm → 统一乘 10 转为 Å
-- 阈值太严 → `--hbond-energy -0.2`
-- 链被打断 → 检查 `TER` 记录
+- units are nm → multiply everything by 10 to get Å
+- threshold too strict → `--hbond-energy -0.2`
+- chain broken → check the `TER` records
 
-### 症状：内置 DSSP 把 β-折叠股判成 `T`（转角）或 `-`
+### Symptom: the built-in DSSP assigns β-strands as `T` (turn) or `-`
 
-**原因**：折叠股内部的判定依赖 β 区的 φ/ψ。若 φ/ψ 计算有偏差，或结构经过
-低分辨率精修导致二面角偏离，就会落到转角/卷曲分支。
+**Cause**: assignment inside strands relies on φ/ψ in the β region. If φ/ψ are off, or low-resolution refinement
+has distorted the dihedrals, residues fall into the turn/coil branches.
 
-**排查**：查看输出的 `phi` / `psi` 字段。理想 β-折叠股应为 φ ≈ -139°、ψ ≈ +135°。
+**Diagnosis**: look at the `phi` / `psi` fields in the output. An ideal β-strand has φ ≈ -139°, ψ ≈ +135°.
 
-**处理**：使用外部 DSSP（`--dssp-method external`）得到权威结果。
+**Remedy**: use external DSSP (`--dssp-method external`) for authoritative results.
 
-### 症状：外部 DSSP 与内置实现结果差异很大
+### Symptom: external DSSP and the built-in implementation differ a lot
 
-**常见原因**：
+**Common causes**:
 
-1. 外部 DSSP 用了不同的能量模型与更完整的氢键网络计算（含水桥）
-2. 外部 DSSP 使用文件中的显式氢原子（若有），而内置实现重建了虚拟氢
-3. 内置实现把 β-桥简化为需要相邻双氢键，DSSP 对孤立接触也计为桥
+1. External DSSP uses a different energy model and a more complete hydrogen-bond network calculation (including water bridges)
+2. External DSSP uses explicit hydrogens in the file (if any), whereas the built-in implementation rebuilds virtual hydrogens
+3. The built-in implementation simplifies β-bridges to require two adjacent hydrogen bonds; DSSP also counts isolated contacts as bridges
 
-**判断是否可接受**：同一结构上两者的**总二级结构分布**（螺旋 + 折叠 + 卷曲）
-通常应相差 5-10% 以内。超过 20% 说明结构异常或阈值需要调整。
+**Is it acceptable?** On the same structure the **overall secondary-structure distributions** (helix + sheet + coil) of the two
+should usually differ by no more than 5-10%. More than 20% means the structure is abnormal or the threshold needs adjusting.
 
-### 症状：`mkdssp` 找不到
+### Symptom: `mkdssp` not found
 
-**原因**：未安装，或不在 PATH 中。
+**Cause**: not installed, or not on PATH.
 
-**排查**：
+**Diagnosis**:
 
 ```bash
 which mkdssp || which dssp
 mkdssp --version
 ```
 
-**处理**：
+**Remedy**:
 
 ```bash
 conda install -c bioconda dssp
-# 或指定路径
+# or give the path
 python scripts/analyze_structure.py --input x.pdb --output out/ \
     --dssp-method external --dssp-executable /opt/conda/bin/mkdssp
 ```
 
-注意新版 `mkdssp` 的参数是位置参数 + `-o`；旧版 `dssp` 用 `-o` 输出文件。
-本技能两种命令形式都尝试。
+Note that newer `mkdssp` takes positional arguments + `-o`; older `dssp` uses `-o` for the output file.
+The skill tries both command forms.
 
-### 症状：外部 DSSP 超时
+### Symptom: external DSSP times out
 
-**原因**：大结构（>5000 残基）+ 慢速存储。
+**Cause**: large structure (>5000 residues) + slow storage.
 
-**处理**：增大超时不可配置时，建议拆分为单结构处理，或直接用内置实现
-（纯 Python 但无需子进程启动开销，小结构反而更快）。
+**Remedy**: as the timeout is not configurable, split the work into single structures, or use the built-in implementation directly
+(pure Python, but without subprocess start-up overhead, so faster for small structures).
 
-## 3. 几何计算类问题
+## 3. Geometry problems
 
-### 症状：Rg 与文献值对不上
+### Symptom: Rg does not match literature values
 
-**排查清单**：
+**Checklist**:
 
-1. **定义不同**：全原子 Rg vs Cα-only Rg，两者可差 5-10%。输出中 `rg` 与
-   `rg_ca` 都给出了，请确认引用的是哪个。
-2. **氢原子处理**：全原子包含 H 的结构其 Rg 略大于只含重原子的结构。
-3. **是否已对齐**：Rg 是**平移与旋转不变**的量，但前提是只统计同一结构的
-   同一组原子。若把不同模型或不同选择（`protein` vs `name CA`）混在一起，
-   结果没有意义。
-4. **质量加权 vs 等权**：本技能是质量加权的。
+1. **Different definitions**: all-atom Rg vs Cα-only Rg can differ by 5-10%. The output gives both `rg` and
+   `rg_ca`; check which one you are quoting.
+2. **Hydrogen handling**: an all-atom structure including H has a slightly larger Rg than one with heavy atoms only.
+3. **Alignment**: Rg is **invariant to translation and rotation**, but only when counting the same set of atoms
+   of the same structure. Mixing different models or different selections (`protein` vs `name CA`)
+   gives meaningless results.
+4. **Mass-weighted vs equally weighted**: the skill is mass-weighted.
 
-### 症状：`shape_class` 总是 `sphere` 或总是 `coil`
+### Symptom: `shape_class` is always `sphere` or always `coil`
 
-**原因**：判据阈值（`b/Rg² < 0.01`、`c/Rg² < 0.05`）偏保守。
+**Cause**: the criterion thresholds (`b/Rg² < 0.01`, `c/Rg² < 0.05`) are on the conservative side.
 
-**处理**：查看原始描述符 `asphericity`、`acylindricity`、
-`relative_shape_anisotropy`（κ）。κ > 0.4 已是明显各向异性，
-即使分类落在 `coil` 也说明形状并不球形。
+**Remedy**: look at the raw descriptors `asphericity`, `acylindricity`,
+`relative_shape_anisotropy` (κ). κ > 0.4 is already clearly anisotropic;
+even if the class is `coil`, the shape is not spherical.
 
-### 症状：偶极矩数值明显偏大
+### Symptom: the dipole moment is clearly too large
 
-**原因**：元素级简化电荷对金属离子（Zn²⁺ 取 1.30、Fe 取 1.80 等）
-与阴离子残基（Asp/Glu 取 -0.42）会累积出很大的贡献。
+**Cause**: the simplified element-level charges for metal ions (Zn²⁺ 1.30, Fe 1.80, etc.)
+and anionic residues (Asp/Glu -0.42) accumulate into large contributions.
 
-**处理**：该数值只用于**同一体系不同构象之间**的相对比较。
-需要绝对值时请用带电荷的力场拓扑。
+**Remedy**: the value is only for relative comparison **between conformations of the same system**.
+For absolute values, use a force-field topology with charges.
 
-## 4. UniProt 查询类问题
+## 4. UniProt query problems
 
-### 症状：`未安装 requests，HTTP 功能不可用`
+### Symptom: message that `requests` is not installed and HTTP features are unavailable
 
-**处理**：`pip install requests`。注意不加 `--query-uniprot` 时**完全不联网**，
-脚本不会因为缺少 requests 而失败。
+**Remedy**: `pip install requests`. Note that without `--query-uniprot` there is **no network access at all**,
+so the script does not fail because `requests` is missing.
 
-### 症状：查询全部失败 / 返回 0 条
+### Symptom: all queries fail / 0 records returned
 
-**排查**：
+**Diagnosis**:
 
 ```bash
 curl -s "https://rest.uniprot.org/uniprotkb/P69905.json?fields=accession" | head -c 200
 ```
 
-- 网络不通 → 检查代理 / 防火墙
-- 返回 404 → 文件名不是 UniProt accession（PDB 的四位代码如 `1CRN`
-  不是 accession）。此时应改用 `--dssp-method` 无关的元数据来源，
-  或手工提供 accession 列表
-- 返回 429（限流）→ 共享层已内置重试与 0.34 s 节流；若持续出现，
-  减少单批数量
+- no network → check the proxy / firewall
+- 404 returned → the file name is not a UniProt accession (a four-character PDB code such as `1CRN`
+  is not an accession). Use a metadata source unrelated to `--dssp-method`,
+  or provide the accession list by hand
+- 429 returned (rate limited) → the shared layer already has retries and 0.34 s throttling; if it persists,
+  reduce the batch size
 
-### 症状：部分 accession 有结果、部分没有
+### Symptom: some accessions return results, others do not
 
-**原因**：UniProt 中这些条目可能是次要条目（TrEMBL 的冗余条目已被合并）、
-未被注释、或已被删除。
+**Cause**: in UniProt these entries may be secondary entries (redundant TrEMBL entries have been merged),
+unannotated, or deleted.
 
-**处理**：查询结果会少于提交数量，这是正常现象。日志中会给出实际返回条数。
+**Remedy**: returning fewer results than submitted is normal. The log reports how many were actually returned.
 
-## 5. 输出与批量问题
+## 5. Output and batch problems
 
-### 症状：批量处理报"没有成功分析任何结构"
+### Symptom: batch processing reports "no structure was analysed successfully"
 
-**排查**：逐个文件手动测试，找出共同失败原因：
+**Diagnosis**: test the files one by one to find the common cause of failure:
 
 ```bash
 for f in dir/*.pdb; do
@@ -223,33 +223,33 @@ for f in dir/*.pdb; do
 done
 ```
 
-### 症状：输出目录被写到了意料之外的位置
+### Symptom: output written to an unexpected location
 
-**原因**：未传 `--output` 时，默认取 `bioagent_core.get_config()` 的
-`output_dir`，其根目录来自 `BIOPIPE_PROJECT_ROOT` 环境变量或当前工作目录。
+**Cause**: without `--output`, the default is `output_dir` from `bioagent_core.get_config()`,
+whose root comes from the `BIOPIPE_PROJECT_ROOT` environment variable or the current working directory.
 
-**处理**：显式传 `--output`，或设置环境变量：
+**Remedy**: pass `--output` explicitly, or set the environment variable:
 
 ```bash
 export BIOPIPE_PROJECT_ROOT=/path/to/project
 ```
 
-### 症状：批量运行很慢
+### Symptom: batch runs are slow
 
-**优化建议**：
+**Suggestions**:
 
-1. 减小 `--max-files` 先做小规模验证
-2. 用 `--dssp-method builtin` 避免每帧启动外部进程
-3. 提高 `--workers`（线程池在纯 Python 计算下加速有限，但 IO 密集时有效）
+1. reduce `--max-files` and validate on a small set first
+2. use `--dssp-method builtin` to avoid starting an external process per frame
+3. increase `--workers` (the thread pool gives limited speed-up for pure-Python computation, but helps when I/O-bound)
 
-## 6. 自检清单
+## 6. Self-check list
 
-提交结果前确认：
+Before submitting results, confirm:
 
-- [ ] `python scripts/analyze_structure.py --help` 正常退出
-- [ ] 对目标文件 `CA(i)-CA(i+1)` 距离在 3.6-4.0 Å
-- [ ] `Cα(i)-CA(i+4)` 在 α-螺旋结构上约 6.0-6.4 Å
-- [ ] 螺旋结构上 `O(i)···N(i+4)` 约 2.9-3.1 Å
-- [ ] 内置与外部 DSSP（若都可用）的螺旋含量相差 < 15%
-- [ ] 残基数与 PDB 文件头部（`REMARK 3` 或 SEQRES）大致相符
-- [ ] 输出 JSON 中的 `n_atoms` 与 `grep -c "^ATOM"` 的结果一致（若含 HETATM 则相应更大）
+- [ ] `python scripts/analyze_structure.py --help` exits normally
+- [ ] `CA(i)-CA(i+1)` distances in the target file are 3.6-4.0 Å
+- [ ] `Cα(i)-CA(i+4)` is about 6.0-6.4 Å in α-helical structures
+- [ ] `O(i)···N(i+4)` is about 2.9-3.1 Å in helical structures
+- [ ] helix content of built-in and external DSSP (if both available) differs by < 15%
+- [ ] the residue count roughly matches the PDB file header (`REMARK 3` or SEQRES)
+- [ ] `n_atoms` in the output JSON matches `grep -c "^ATOM"` (larger accordingly if HETATM is included)

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""AlphaFold 模型选择与置信度处理。
+"""AlphaFold model selection and confidence handling.
 
-从 AlphaFold DB 下载的 zip 包中，每个条目包含多个模型（``*_model_1.cif`` …
-``*_model_5.cif``）以及对应的置信度 JSON（``*_summary_confidences_0.json`` …
-``*_summary_confidences_4.json``）。每个置信度文件含一个模型的逐残基 pLDDT /
-PAE 数据，模型级别的汇总分数写在 ``summary_confidences`` 数组中。
+In a zip package downloaded from AlphaFold DB, each entry holds several models (``*_model_1.cif`` …
+``*_model_5.cif``) and matching confidence JSON files (``*_summary_confidences_0.json`` …
+``*_summary_confidences_4.json``). Each confidence file contains per-residue pLDDT /
+PAE data for one model; model-level summary scores are in the ``summary_confidences`` array.
 
-本模块提供：
+This module provides:
 
-- :func:`select_best_model` —— 按置信度排序选出最佳模型
-- :func:`scan_directory` —— 在目录中扫描 (模型文件, 置信度文件) 配对
-- :func:`summarize_confidence` —— 提取 pTM / ipTM / 平均 pLDDT 等汇总指标
+- :func:`select_best_model` — choose the best model by confidence ranking
+- :func:`scan_directory` — scan a directory for (model file, confidence file) pairs
+- :func:`summarize_confidence` — extract summary metrics such as pTM / ipTM / mean pLDDT
 
 Usage:
     from alphafold_models import select_best_model
@@ -37,13 +37,13 @@ _CONF_RE = re.compile(r"_summary_confidences_(\d+)", re.IGNORECASE)
 
 
 def load_confidence_json(source) -> dict:
-    """读取置信度 JSON（支持文件路径、zip 内路径或已解析的字典）。
+    """Read a confidence JSON (file path, path inside a zip, or an already parsed dict).
 
     Args:
-        source: ``Path``、zip 内成员名，或已解析的 dict。
+        source: a ``Path``, a zip member name, or a parsed dict.
 
     Returns:
-        置信度字典；解析失败返回空字典。
+        The confidence dictionary; an empty dict if parsing fails.
     """
     if isinstance(source, dict):
         return source
@@ -58,17 +58,17 @@ def load_confidence_json(source) -> dict:
 
 
 def summarize_confidence(confidence: dict) -> dict:
-    """从置信度 JSON 中提取模型级汇总指标。
+    """Extract model-level summary metrics from a confidence JSON.
 
-    兼容 AlphaFold DB 的两种 JSON 布局：
+    Supports both JSON layouts used by AlphaFold DB:
 
-    - 单模型布局：``{"residue1": [...], "plddt": [...], "max_pae": ...,
+    - single-model layout: ``{"residue1": [...], "plddt": [...], "max_pae": ...,
       "ptm": 0.8, "iptm": 0.6}``
-    - 集合布局：``{"summary_confidences": [ {...}, {...} ], "pae": [...]}``
+    - collection layout: ``{"summary_confidences": [ {...}, {...} ], "pae": [...]}``
 
     Returns:
-        含 ``ptm`` / ``iptm`` / ``mean_plddt`` / ``max_pae`` / ``n_residues`` /
-        ``high_confidence_fraction`` 的字典，缺失项为 None。
+        A dictionary with ``ptm`` / ``iptm`` / ``mean_plddt`` / ``max_pae`` / ``n_residues`` /
+        ``high_confidence_fraction``; missing items are None.
     """
     if not confidence:
         return {
@@ -100,11 +100,11 @@ def summarize_confidence(confidence: dict) -> dict:
 
 
 def _score_of(confidence: dict) -> float:
-    """模型排序分数。
+    """Model ranking score.
 
-    优先使用 ``ptm``；缺失时退回平均 pLDDT / 100；
-    再缺失则退回 0。复合物场景下可用 ``ptm + iptm`` 加权，
-    这里采用保守的 ``ptm + 0.5 * iptm``（若两者都有）。
+    Uses ``ptm`` first; if missing, falls back to mean pLDDT / 100;
+    if that is missing too, falls back to 0. For complexes ``ptm + iptm`` could be weighted;
+    here the conservative ``ptm + 0.5 * iptm`` is used (when both are present).
     """
     summary = summarize_confidence(confidence)
     ptm = summary.get("ptm")
@@ -123,20 +123,20 @@ def select_best_model(
     zip_path: Union[str, Path],
     member_prefix: Optional[str] = None,
 ) -> Optional[dict]:
-    """在 AlphaFold DB 的 zip 包中选出置信度最佳的模型。
+    """Choose the most confident model in an AlphaFold DB zip package.
 
     Args:
-        zip_path: zip 文件路径。
-        member_prefix: 只在该前缀（通常是条目名，如 ``AF-P69905-F1``）下查找。
+        zip_path: path to the zip file.
+        member_prefix: only search under this prefix (usually the entry name, e.g. ``AF-P69905-F1``).
 
     Returns:
-        含 ``model_member`` / ``confidence_member`` / ``model_index`` /
-        ``score`` / ``confidence``（原始 JSON）/ ``summary``（汇总指标）的
-        字典；找不到模型时返回 None。
+        A dictionary with ``model_member`` / ``confidence_member`` / ``model_index`` /
+        ``score`` / ``confidence`` (raw JSON) / ``summary`` (summary metrics);
+        None if no model is found.
     """
     zpath = Path(zip_path)
     if not zpath.exists():
-        raise FileNotFoundError(f"zip 不存在: {zpath}")
+        raise FileNotFoundError(f"zip not found: {zpath}")
 
     models: dict[int, str] = {}
     confidences: dict[int, str] = {}
@@ -184,7 +184,7 @@ def select_best_model(
                     best_index = index
 
             if best_index is None:
-                # 没有置信度文件时退回第一个模型
+                # Without a confidence file, fall back to the first model
                 best_index = min(content["models"]) if content["models"] else None
                 best_score = 0.0
 
@@ -209,23 +209,23 @@ def select_best_model(
 
     if not results:
         return None
-    # 多个条目时取分数最高者
+    # With several entries, take the highest score
     return max(results, key=lambda r: r["score"])
 
 
 def scan_directory(directory: Union[str, Path], pattern: str = "*.zip") -> list[dict]:
-    """扫描目录中所有 AlphaFold zip 包并选出每个包的最佳模型。
+    """Scan all AlphaFold zip packages in a directory and choose the best model in each.
 
     Args:
-        directory: 目录路径。
-        pattern: zip 文件匹配模式。
+        directory: directory path.
+        pattern: glob pattern for zip files.
 
     Returns:
-        每个 zip 一个结果字典，含 ``zip_path`` 与最佳模型信息。
+        One result dictionary per zip, with ``zip_path`` and the best-model information.
     """
     d = Path(directory)
     if not d.is_dir():
-        raise FileNotFoundError(f"目录不存在: {d}")
+        raise FileNotFoundError(f"directory not found: {d}")
 
     out: list[dict] = []
     for zip_path in sorted(d.glob(pattern)):
@@ -240,13 +240,13 @@ def scan_directory(directory: Union[str, Path], pattern: str = "*.zip") -> list[
 
 
 def _main(argv: Optional[list[str]] = None) -> int:
-    """命令行入口：列出 zip 中各条目的最佳模型。"""
+    """Command-line entry point: list the best model for each entry in a zip."""
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="alphafold_models", description="AlphaFold 最佳模型选择（命令行自检工具）"
+        prog="alphafold_models", description="AlphaFold best-model selection (command-line self-check)"
     )
-    parser.add_argument("input", help="AlphaFold zip 文件或包含 zip 的目录")
+    parser.add_argument("input", help="AlphaFold zip file or directory containing zip files")
     args = parser.parse_args(argv)
 
     target = Path(args.input)
@@ -257,12 +257,12 @@ def _main(argv: Optional[list[str]] = None) -> int:
         results = [{"zip_path": str(target), **best}] if best else []
 
     if not results:
-        logger.warning("没有找到可用的模型")
+        logger.warning("No usable model found")
         return 1
     for item in results:
         summary = item["summary"]
         logger.info(
-            "%s | model_%s | 分数=%.3f | pTM=%s ipTM=%s 平均 pLDDT=%s",
+            "%s | model_%s | score=%.3f | pTM=%s ipTM=%s mean pLDDT=%s",
             item.get("folder", "?"),
             item.get("model_index"),
             item.get("score", 0.0),

@@ -1,168 +1,168 @@
-# 方法学：蛋白质结构分析的算法与参数选择
+# Methodology: algorithms and parameter choices for protein structure analysis
 
-本文说明 `protein-structure` 技能中每一步计算所依据的公式、算法选择理由，
-以及关键参数的取值依据。阅读本文后应能独立复现或调整这些分析。
+This document explains the formulas behind each computational step of the `protein-structure` skill, the reasons for the algorithm choices,
+and the basis for the values of the key parameters. After reading it you should be able to reproduce or adjust these analyses independently.
 
-## 1. PDB 文件解析
+## 1. PDB file parsing
 
-### 1.1 固定列解析
+### 1.1 Fixed-column parsing
 
-PDB v3.3 的原子记录采用固定列宽格式，本技能按列切片解析（0-based）：
+PDB v3.3 atom records use a fixed-width format; the skill parses them by column slices (0-based):
 
-| 字段 | 列范围 | 说明 |
+| Field | Column range | Description |
 |---|---|---|
 | record | `[0:6]` | `ATOM` / `HETATM` |
-| serial | `[6:11]` | 原子序号 |
-| name | `[12:16]` | 原子名（含元素对齐空格） |
-| altLoc | `[16]` | 交替位置标记 |
-| resName | `[17:20]` | 残基名 |
-| chainID | `[21]` | 链标识 |
-| resSeq | `[22:26]` | 残基序号 |
-| iCode | `[26]` | 插入码 |
-| x, y, z | `[30:38] [38:46] [46:54]` | 坐标（Å） |
-| occupancy | `[54:60]` | 占据率 |
-| tempFactor | `[60:66]` | B 因子 |
-| element | `[76:78]` | 元素符号 |
+| serial | `[6:11]` | Atom serial number |
+| name | `[12:16]` | Atom name (including element-alignment spaces) |
+| altLoc | `[16]` | Alternate location indicator |
+| resName | `[17:20]` | Residue name |
+| chainID | `[21]` | Chain identifier |
+| resSeq | `[22:26]` | Residue sequence number |
+| iCode | `[26]` | Insertion code |
+| x, y, z | `[30:38] [38:46] [46:54]` | Coordinates (Å) |
+| occupancy | `[54:60]` | Occupancy |
+| tempFactor | `[60:66]` | B-factor |
+| element | `[76:78]` | Element symbol |
 
-**为什么用列切片而不是空格分割**：原子名可能含空格（` CA `、` HG `），
-且坐标列没有分隔符。空格分割会在含金属配位（` CA ` 同时是钙离子与 α-碳）
-或侧链命名（`1HB`）的文件上出错。
+**Why column slices rather than splitting on whitespace**: atom names can contain spaces (` CA `, ` HG `),
+and the coordinate columns have no separators. Splitting on whitespace fails on files with metal coordination (` CA ` is both a calcium ion and an α-carbon)
+or side-chain naming such as `1HB`.
 
-**元素推断**：当 `element` 字段为空时，从原子名推断。若原子名首字符是数字
-（如 `1HB`），取第二位字符；否则取首字符大写。这与 PDB 编写规范一致。
+**Element inference**: when the `element` field is empty, the element is inferred from the atom name. If the first character of the atom name is a digit
+(e.g. `1HB`), the second character is used; otherwise the first character, upper-cased. This follows the PDB format conventions.
 
-### 1.2 交替位置（altLoc）
+### 1.2 Alternate locations (altLoc)
 
-同一残基可能存在多个构象（侧链旋转异构体）。本技能只保留 `altLoc` 为
-空、空格、`A` 或 `1` 的构象——即晶体学主构象。
+A residue can have several conformations (side-chain rotamers). The skill keeps only conformations whose `altLoc` is
+empty, a space, `A` or `1` — i.e. the crystallographic primary conformation.
 
-**参数影响**：若结构完全由 altLoc 构成（例如 NMR 集合结构），保留策略会
-丢弃部分原子。选择依据是"主构象优先"这一通用惯例；如需全部构象，应改用
-Biopython 的 `DisorderedAtom` 处理。
+**Effect of this choice**: if a structure consists entirely of altLocs (e.g. an NMR ensemble), this policy
+drops some atoms. The choice follows the common convention of "primary conformation first"; if you need all conformations, use
+Biopython's `DisorderedAtom` handling instead.
 
-### 1.3 多模型
+### 1.3 Multiple models
 
-`MODEL` / `ENDMDL` 记录切分模型。默认分析第一个模型（`--model 1`），
-因为 NMR  ensembles 的后续模型通常是次优解。
+`MODEL` / `ENDMDL` records split models. By default the first model is analysed (`--model 1`),
+because later models of NMR ensembles are usually less good solutions.
 
-## 2. 几何计算
+## 2. Geometry
 
-### 2.1 回旋半径（Radius of Gyration, Rg）
+### 2.1 Radius of gyration (Rg)
 
-质量加权定义：
+Mass-weighted definition:
 
 ```
 Rg = sqrt( Σᵢ mᵢ |rᵢ - R_cm|² / Σᵢ mᵢ )
 ```
 
-其中 `R_cm` 为质量质心。**质量加权**而非等权，因为质子与碳原子的质量差异
-会显著影响结果（仅重原子等权计算得到的 Rg 偏小约 5-10%）。
+where `R_cm` is the centre of mass. **Mass-weighted** rather than equally weighted, because the mass difference between protons and carbon atoms
+noticeably affects the result (Rg computed with equal weights over heavy atoms only is about 5-10% smaller).
 
-本技能同时给出：
+The skill reports:
 
-- `rg`：全原子质量加权 Rg
-- `rg_ca`：仅 Cα 子集的 Rg（文献中常引用这种定义，两者差异可达 5%）
-- `rg_components`：沿主惯性轴的 Rg_x / Rg_y / Rg_z
+- `rg`: all-atom, mass-weighted Rg
+- `rg_ca`: Rg over the Cα subset only (the definition often quoted in the literature; the two can differ by up to 5%)
+- `rg_components`: Rg_x / Rg_y / Rg_z along the principal axes of inertia
 
-原子质量取标准原子量；元素缺失时按碳处理。
+Atomic masses are standard atomic weights; missing elements are treated as carbon.
 
-### 2.2 陀螺张量与形状描述符
+### 2.2 Gyration tensor and shape descriptors
 
-陀螺张量：
+Gyration tensor:
 
 ```
 S = Σᵢ mᵢ (rᵢ - R_cm)(rᵢ - R_cm)ᵀ
 ```
 
-对称 3×3 矩阵，用 **Jacobi 旋转法** 做特征分解（纯 Python 实现，最多 100 次
-扫描，收敛阈值 1e-12）。特征值降序记为 `λ1 ≥ λ2 ≥ λ3`，对应最长、中等、
-最短主轴。
+This symmetric 3×3 matrix is diagonalised with **Jacobi rotations** (pure-Python implementation, at most 100
+sweeps, convergence threshold 1e-12). Eigenvalues in descending order are `λ1 ≥ λ2 ≥ λ3`, for the longest, middle and
+shortest principal axes.
 
-形状描述符：
+Shape descriptors:
 
-| 量 | 公式 | 含义 |
+| Quantity | Formula | Meaning |
 |---|---|---|
-| 非球形性 asphericity | `b = λ1 - λ2` | 棒状程度，球形为 0 |
-| 非圆柱性 acylindricity | `c = λ2 - λ3` | 盘状程度 |
-| 相对形状各向异性 | `κ = 0.5 (b² + c²) / Rg⁴` | 0 = 完美球形，1 = 理想棒形 |
+| Asphericity | `b = λ1 - λ2` | Degree of rod-likeness; 0 for a sphere |
+| Acylindricity | `c = λ2 - λ3` | Degree of disc-likeness |
+| Relative shape anisotropy | `κ = 0.5 (b² + c²) / Rg⁴` | 0 = perfect sphere, 1 = ideal rod |
 
-**形状分类判据**（经验值）：
+**Shape classification criteria** (empirical):
 
-- `b / Rg² < 0.01` → 球形（sphere）
-- `c / Rg² < 0.05` → 棒形（rod）
-- 其他 → 卷曲（coil）
+- `b / Rg² < 0.01` → sphere
+- `c / Rg² < 0.05` → rod
+- otherwise → coil
 
-折叠球状蛋白通常 `κ < 0.1`；伸长的 coiled-coil 或纤维状蛋白 `κ > 0.4`。
+Folded globular proteins usually have `κ < 0.1`; elongated coiled coils or fibrous proteins `κ > 0.4`.
 
-### 2.3 瞬时偶极矩
+### 2.3 Instantaneous dipole moment
 
 ```
 μ = Σᵢ qᵢ (rᵢ - R_cm)
 ```
 
-使用**元素级简化部分电荷**（H +0.31、C +0.05、N -0.30、O -0.42、S -0.20 等）。
-这是数量级的粗略估计，只适合体系之间的相对比较，**不应与 QM 计算的偶极矩
-直接对照**。若需要精确值，应从力场拓扑读取每原子电荷。
+Uses **simplified element-level partial charges** (H +0.31, C +0.05, N -0.30, O -0.42, S -0.20, etc.).
+This is a rough order-of-magnitude estimate, suitable only for relative comparison between systems; it **should not be compared directly
+with dipole moments from QM calculations**. For accurate values, read per-atom charges from a force-field topology.
 
-### 2.4 二面角计算
+### 2.4 Dihedral angles
 
-采用 IUPAC 约定（从 `p1` 看向 `p2` 时为负）：投影法——把 `p0-p1` 与 `p3-p2`
-投影到垂直于主轴 `p1→p2` 的平面上，投影向量夹角即为扭转角，符号由
-`(axis × v) · w` 决定。
+IUPAC convention (negative when viewed from `p1` towards `p2`), by projection: `p0-p1` and `p3-p2` are
+projected onto the plane perpendicular to the axis `p1→p2`; the angle between the projected vectors is the torsion angle, and its sign is given by
+`(axis × v) · w`.
 
-**验证**：该实现与 praxeolitic 公式在 200 组随机点上位数精度完全一致。
+**Verification**: this implementation agrees with the praxeolitic formula to full digit precision on 200 sets of random points.
 
-## 3. 二级结构判定
+## 3. Secondary-structure assignment
 
-### 3.1 通路 A：外部 DSSP
+### 3.1 Route A: external DSSP
 
-调用系统中的 `mkdssp`（新版）或 `dssp`，命令形式：
+Calls `mkdssp` (newer) or `dssp` on the system, in the form:
 
 ```
 mkdssp <pdb> -o <out.dssp>
 ```
 
-解析传统 DSSP 文本格式，关键列为残基号 `[5:10]`、链标识 `[11]`、
-氨基酸 `[13:16]`、二级结构码 `[16:17]`。
+The classic DSSP text format is parsed; key columns are residue number `[5:10]`, chain identifier `[11]`,
+amino acid `[13:16]`, secondary-structure code `[16:17]`.
 
-**DSSP 代码含义**：
+**Meaning of DSSP codes**:
 
-| 码 | 含义 | 归类 |
+| Code | Meaning | Class |
 |---|---|---|
-| H | α-螺旋 | 螺旋 |
-| G | 3-10 螺旋 | 螺旋 |
-| I | π-螺旋 | 螺旋 |
-| E | 折叠股 | 折叠 |
-| B | β-桥 | 折叠 |
-| T | 转角 | 卷曲 |
-| S | 弯折 | 卷曲 |
-| - / 空格 | 无规卷曲 | 卷曲 |
+| H | α-helix | Helix |
+| G | 3-10 helix | Helix |
+| I | π-helix | Helix |
+| E | Strand | Sheet |
+| B | β-bridge | Sheet |
+| T | Turn | Coil |
+| S | Bend | Coil |
+| - / space | Random coil | Coil |
 
-### 3.2 通路 B：内置简化 DSSP
+### 3.2 Route B: built-in simplified DSSP
 
-无外部程序时的回退实现，步骤如下。
+Fallback implementation when no external program is available. Steps:
 
-#### 步骤 1：重建酰胺氢
+#### Step 1: rebuild amide hydrogens
 
-X 射线与 NMR 结构通常**不含极性氢原子**，但 DSSP 的氢键判定需要 N-H 供体。
-本技能用几何法重建虚拟氢：
+X-ray and NMR structures usually **contain no polar hydrogens**, but DSSP's hydrogen-bond assignment needs an N-H donor.
+The skill rebuilds a virtual hydrogen geometrically:
 
-设 `u1` = N→C(prev) 单位向量，`u2` = N→CA 单位向量，
-`θ = angle(u1, u2)`，`e2` 为 `u2` 在垂直于 `u1` 平面内的单位分量。
-肽键平面性保证 N 上三条键共面，于是：
+Let `u1` = unit vector N→C(prev), `u2` = unit vector N→CA,
+`θ = angle(u1, u2)`, and `e2` the unit component of `u2` perpendicular to `u1`.
+Peptide-bond planarity ensures that the three bonds of N are coplanar, so:
 
 ```
 h_dir = cos(119°)·u1 + [cos(119°)·(1 - cosθ) / sinθ]·e2
 H = N + 1.00 Å · ĥ
 ```
 
-其中 119° 是 N-H 与 N-C(prev) 的键角（N-CA-C 约 111.2°，CA-C-N 约 116.2°，
-三者加和约 360°，符合平面三价氮）。
+where 119° is the angle between N-H and N-C(prev) (N-CA-C about 111.2°, CA-C-N about 116.2°;
+the three sum to about 360°, consistent with a planar trivalent nitrogen).
 
-**验证**：在理想 α-螺旋上，重建氢与羰基氧的距离使 O(i)···N(i+4) ≈ 3.09 Å，
-正是 DSSP 判据所需的接触。
+**Verification**: on an ideal α-helix, the distance between the rebuilt hydrogen and the carbonyl oxygen gives O(i)···N(i+4) ≈ 3.09 Å,
+exactly the contact the DSSP criterion requires.
 
-#### 步骤 2：Kabsch-Sander 氢键能量
+#### Step 2: Kabsch-Sander hydrogen-bond energy
 
 ```
 E = -27.888 · (1/r_ON + 1/r_CH)
@@ -170,67 +170,67 @@ E = -27.888 · (1/r_ON + 1/r_CH)
   + 0.20   · q1f·q2f · (1/r_ON + 1/r_CH)
 ```
 
-- `q1` = 供体 N 上的部分电荷（0.20 + 侧链修正）
-- `q2` = 受体羰基 C 上的部分电荷（0.20 + 侧链修正）
-- `q1f` / `q2f` = 侧链诱导的等效电荷
-- `r_ON` = N···O 距离，`r_CH` ≈ `r_ON + 0.2`（近似值）
+- `q1` = partial charge on the donor N (0.20 + side-chain correction)
+- `q2` = partial charge on the acceptor carbonyl C (0.20 + side-chain correction)
+- `q1f` / `q2f` = effective charges induced by the side chains
+- `r_ON` = N···O distance, `r_CH` ≈ `r_ON + 0.2` (approximation)
 
-侧链修正（本技能采用的简化版）：Asp/Glu 取 -0.5，His 取 -0.5，
-Lys/Arg 取 +0.5，其余为 0。
+Side-chain correction (the simplified version used by the skill): Asp/Glu -0.5, His -0.5,
+Lys/Arg +0.5, all others 0.
 
-**阈值选择**：默认 `--hbond-energy -0.5`（kcal/mol）。
+**Threshold choice**: default `--hbond-energy -0.5` (kcal/mol).
 
-- 更严格（-1.0）：只保留最强氢键，螺旋片段更短、更保守
-- 更宽松（-0.2）：螺旋片段更长，可能过度延伸
-- DSSP 原始实现对能量低于 -0.5 kcal/mol 的氢键计数，与此默认一致
+- Stricter (-1.0): keeps only the strongest hydrogen bonds; helix segments are shorter and more conservative
+- More permissive (-0.2): helix segments are longer and may be over-extended
+- The original DSSP implementation counts hydrogen bonds with energies below -0.5 kcal/mol, consistent with this default
 
-#### 步骤 3：氢键模式分类
+#### Step 3: classification by hydrogen-bond pattern
 
-设残基在链内的位置为 `pos`。**关键方向性约束**：蛋白质的右手螺旋拓扑
-要求受体的 C=O 位于供体 N-H 的**上游**，即 `pos_acceptor < pos_donor`。
-缺少这一约束会把 i→i+1 的相邻残基误判为氢键。
+Let the position of a residue within its chain be `pos`. **Key directional constraint**: the right-handed helix topology of proteins
+requires the acceptor C=O to lie **upstream** of the donor N-H, i.e. `pos_acceptor < pos_donor`.
+Without this constraint, adjacent residues i→i+1 would be wrongly assigned as hydrogen-bonded.
 
-据此判定：
+Assignments:
 
-| 模式 | 代码 |
+| Pattern | Code |
 |---|---|
-| `i → i+4`（供体 i，氢键到受体 i-4） | H（α-螺旋） |
-| `i → i+3` | G（3-10 螺旋） |
-| `i → i+5` | I（π-螺旋） |
-| 平行桥（i→j 且 i+1→j+1） | B（β-桥） |
-| 反平行桥（j→i 且 j→i-1） | B（β-桥） |
+| `i → i+4` (donor i, hydrogen bond to acceptor i-4) | H (α-helix) |
+| `i → i+3` | G (3-10 helix) |
+| `i → i+5` | I (π-helix) |
+| Parallel bridge (i→j and i+1→j+1) | B (β-bridge) |
+| Antiparallel bridge (j→i and j→i-1) | B (β-bridge) |
 
-β-桥的判定严格遵循 DSSP 定义：两个残基间存在直接氢键，且**相邻残基也**
-存在相应方向的氢键，才算一个完整桥（否则只是单个接触）。
+β-bridges strictly follow the DSSP definition: a direct hydrogen bond between two residues, **and** hydrogen bonds in the corresponding direction
+between **neighbouring residues too**, make a complete bridge (otherwise it is only a single contact).
 
-#### 步骤 4：转角与弯折
+#### Step 4: turns and bends
 
-未被上述模式覆盖的残基按 DSSP 优先级归类：
+Residues not covered by the patterns above are classified by DSSP priority:
 
-1. φ/ψ 落在 β 区（φ ∈ [-180, -20]，ψ > 30）→ **E**（折叠股）
-2. φ/ψ 落在 α 区（φ ∈ [-160, -20]，ψ ∈ [-120, 30]）→ **H**
-3. 存在 `i → i+2` 的 n-turn 氢键 → **T**（转角）
-4. `|φ| > 90` 且 `|ψ| > 90` → **S**（弯折）
-5. 其余 → **-**（无规卷曲）
+1. φ/ψ in the β region (φ ∈ [-180, -20], ψ > 30) → **E** (strand)
+2. φ/ψ in the α region (φ ∈ [-160, -20], ψ ∈ [-120, 30]) → **H**
+3. an `i → i+2` n-turn hydrogen bond exists → **T** (turn)
+4. `|φ| > 90` and `|ψ| > 90` → **S** (bend)
+5. otherwise → **-** (random coil)
 
-**优先级说明**：伸展链的 ψ ≈ +135° 且形成 i→i+2 氢键，若先判转角会得到
-大量 `T`，掩盖真实的折叠股特征。因此 β 区优先于转角。
+**About the priority**: extended chains have ψ ≈ +135° and form i→i+2 hydrogen bonds; assigning turns first would give
+many `T`s and hide genuine strand features. The β region therefore takes priority over turns.
 
-### 3.3 两种通路的取舍
+### 3.3 Choosing between the two routes
 
-| 场景 | 建议 |
+| Scenario | Recommendation |
 |---|---|
-| 需要发表级二级结构标注 | 用外部 DSSP（`--dssp-method external`） |
-| 无 DSSP 环境 / 批量快速筛查 | 用内置实现（`--dssp-method builtin`） |
-| 结构含显式氢原子 | 内置实现更准（直接用文件中的 H，不重建） |
-| 结构分辨率低、氢键距离临界 | 用内置实现并放宽 `--hbond-energy` 到 -0.2 |
+| Publication-grade secondary-structure annotation needed | Use external DSSP (`--dssp-method external`) |
+| No DSSP available / fast batch screening | Use the built-in implementation (`--dssp-method builtin`) |
+| Structure contains explicit hydrogens | The built-in implementation is more accurate (uses the H atoms in the file directly, without rebuilding) |
+| Low-resolution structure, borderline hydrogen-bond distances | Use the built-in implementation and relax `--hbond-energy` to -0.2 |
 
-内置实现**不**计算水桥、π-堆积等二级结构相关的精细项，
-因此在 β-折叠股内部可能给出 `T`/`-` 而非连续的 `E`。
+The built-in implementation does **not** compute finer secondary-structure-related terms such as water bridges or π-stacking,
+so it may report `T`/`-` inside β-strands instead of a continuous `E`.
 
-## 4. UniProt 元数据
+## 4. UniProt metadata
 
-使用 REST API：
+Uses the REST API:
 
 ```
 GET https://rest.uniprot.org/uniprotkb/search
@@ -239,21 +239,21 @@ GET https://rest.uniprot.org/uniprotkb/search
     &fields=accession,id,protein_name,...
 ```
 
-- 批量查询时每批最多 100 个 accession，避免 URL 过长
-- 通过共享层 `bioagent_core.http_session` 发起请求，自带指数退避重试
-  （4 次，退避基数 2.0）与最小请求间隔 0.34 s（NCBI/UniProt 速率限制友好）
-- 网络失败时**静默降级**：记录 warning，主流程继续，不影响结构分析结果
+- Batch queries send at most 100 accessions per batch, to avoid over-long URLs
+- Requests go through the shared layer `bioagent_core.http_session`, which has exponential back-off retries
+  (4 attempts, back-off base 2.0) and a minimum interval of 0.34 s between requests (friendly to NCBI/UniProt rate limits)
+- On network failure it **degrades silently**: a warning is logged and the main workflow continues, without affecting the structure analysis results
 
-提取字段：accession、entry_name、entry_type、protein_name、gene_names、
-organism_name、organism_id、length、mass、function、keywords、go_terms。
+Extracted fields: accession, entry_name, entry_type, protein_name, gene_names,
+organism_name, organism_id, length, mass, function, keywords, go_terms.
 
-## 5. 批量统计
+## 5. Batch statistics
 
-`batch_analyze.py` 用线程池并发处理（纯计算任务在 CPython 下受 GIL 限制，
-加速比有限；但文件 IO 与解析的组合仍有收益）。汇总统计包括：
+`batch_analyze.py` processes files concurrently with a thread pool (pure computation is limited by the GIL in CPython,
+so the speed-up is modest; the combination of file I/O and parsing still benefits). The summary statistics include:
 
-- 长度分布（<100 / 100-200 / 200-300 / 300-500 / ≥500）
-- 链数分布
-- 平均残基数、平均原子数、平均 Rg 及其标准差
-- 整体螺旋 / 折叠 / 卷曲百分比（按残基加权，而非按结构平均）
-- DSSP 方法使用分布（便于确认有多少结构走了外部通路）
+- length distribution (<100 / 100-200 / 200-300 / 300-500 / ≥500)
+- chain count distribution
+- mean residue count, mean atom count, mean Rg and its standard deviation
+- overall helix / sheet / coil percentages (weighted by residue, not averaged per structure)
+- distribution of the DSSP method used (to see how many structures took the external route)

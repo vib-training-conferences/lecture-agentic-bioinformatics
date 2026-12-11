@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""PLIP 报告（XML）解析器 —— 纯标准库实现。
+"""PLIP report (XML) parser — pure standard-library implementation.
 
-PLIP（Protein-Ligand Interaction Profiler）在 `--xml` 模式下会输出一个
-描述全部相互作用的 XML 报告。本模块用 ``xml.etree.ElementTree`` 解析该报告，
-把嵌套的 site / pocket / ligand / residue 结构抽取为扁平的相互作用记录。
+In ``--xml`` mode PLIP (Protein-Ligand Interaction Profiler) writes an
+XML report describing all interactions. This module parses that report with ``xml.etree.ElementTree``
+and flattens the nested site / pocket / ligand / residue structure into interaction records.
 
-PLIP XML 的典型结构::
+Typical structure of a PLIP XML report::
 
     <report>
       <addhydrogen>
@@ -34,13 +34,13 @@ PLIP XML 的典型结构::
       </interactions>
     </report>
 
-PLIP 也有 **旧版"表格"式 XML**（`05_extract_residues.py` 处理的那种），
-其残基信息放在子元素的 ``<resnr>`` / ``<restype>`` / ``<reschain>`` 节点里。
-本模块**同时支持两种格式**：
+PLIP also has an **older "tabular" XML** (the kind handled by `05_extract_residues.py`),
+which puts residue information in child elements ``<resnr>`` / ``<restype>`` / ``<reschain>``.
+This module **supports both formats**:
 
-- ``new``：新版属性式（``onf`` / ``onp`` 编码 "chain:resname+resnr:atom"）
-- ``legacy``：旧版子元素式（``resnr`` / ``restype`` / ``reschain`` +
-  ``resnr_lig`` / ``restype_lig`` / ``reschain_lig``）
+- ``new``: newer attribute style (``onf`` / ``onp`` encode "chain:resname+resnr:atom")
+- ``legacy``: older child-element style (``resnr`` / ``restype`` / ``reschain`` +
+  ``resnr_lig`` / ``restype_lig`` / ``reschain_lig``)
 
 Usage:
     from plip_parser import parse_plip_xml
@@ -62,7 +62,7 @@ __all__ = [
     "summarize_interactions",
 ]
 
-# PLIP 报告中的相互作用类型（按 XML 标签名）
+# Interaction types in a PLIP report (by XML tag name)
 PLIP_INTERACTION_TYPES = (
     "salt_bridges",
     "hydrophobic_interactions",
@@ -74,7 +74,7 @@ PLIP_INTERACTION_TYPES = (
     "metal_complexes",
 )
 
-# 标签 -> 人类可读名称
+# Tag -> human-readable name
 INTERACTION_LABELS = {
     "salt_bridges": "Salt Bridge",
     "hydrophobic_interactions": "Hydrophobic Interaction",
@@ -86,7 +86,7 @@ INTERACTION_LABELS = {
     "metal_complexes": "Metal Complex",
 }
 
-# 新版 XML 中每个类型下承载单条相互作用的子标签名
+# In the newer XML, the child tag that holds a single interaction for each type
 _ITEM_TAGS = {
     "salt_bridges": "salt_bridge",
     "hydrophobic_interactions": "hydrophobic_interaction",
@@ -100,20 +100,20 @@ _ITEM_TAGS = {
 
 
 def parse_residue_label(label: Optional[str]) -> dict:
-    """解析 PLIP 的 ``onf`` / ``onp`` 残基标签。
+    """Parse PLIP ``onf`` / ``onp`` residue labels.
 
-    PLIP 使用两种标签格式：
+    PLIP uses two label formats:
 
-    - **蛋白残基** ``chain:RESNAME+resnr:atom``，例如 ``A:ARG+102:NE``；
-    - **配体 / 杂原子残基** ``RESNAME:resnr:atom``，例如 ``LIG:1:CL1``
-      （配体没有链标识与加号分隔的残基名，残基号直接跟在冒号后）。
+    - **protein residue** ``chain:RESNAME+resnr:atom``, e.g. ``A:ARG+102:NE``;
+    - **ligand / hetero residue** ``RESNAME:resnr:atom``, e.g. ``LIG:1:CL1``
+      (ligands have no chain identifier and no plus-separated residue name; the residue number follows the colon directly).
 
     Args:
-        label: PLIP 原始标签字符串。
+        label: raw PLIP label string.
 
     Returns:
-        ``{"chain", "resname", "resnr", "atom", "raw", "is_ligand"}``；
-        无法解析时相应字段为 None。
+        ``{"chain", "resname", "resnr", "atom", "raw", "is_ligand"}``;
+        fields that cannot be parsed are None.
     """
     result: dict[str, Any] = {
         "chain": None,
@@ -127,12 +127,12 @@ def parse_residue_label(label: Optional[str]) -> dict:
         return result
 
     text = label.strip()
-    # 去掉可能存在的距离后缀（如 "A:ARG+102:NE (3.2)"）
+    # Strip a possible distance suffix (e.g. "A:ARG+102:NE (3.2)")
     if " (" in text:
         text = text.split(" (", 1)[0].strip()
 
     parts = [p for p in text.split(":")]
-    # 去掉尾部空段（"A:ARG+102:" 形式）
+    # Strip trailing empty fields ("A:ARG+102:" form)
     while parts and not parts[-1].strip():
         parts.pop()
 
@@ -144,19 +144,19 @@ def parse_residue_label(label: Optional[str]) -> dict:
     atom = parts[2].strip() if len(parts) >= 3 else None
 
     if "+" in middle:
-        # 蛋白格式：A:ARG+102:NE
+        # Protein format: A:ARG+102:NE
         result["chain"] = head or None
         resname, _, resnr = middle.partition("+")
         result["resname"] = resname.strip() or None
         result["resnr"] = resnr.strip() or None
     elif "+" in head:
-        # 形如 A+ARG:102 的变体
+        # Variant of the form A+ARG:102
         chain, _, resname = head.partition("+")
         result["chain"] = chain.strip() or None
         result["resname"] = resname.strip() or None
         result["resnr"] = middle or None
     else:
-        # 配体格式：LIG:1[:CL1]
+        # Ligand format: LIG:1[:CL1]
         result["is_ligand"] = True
         result["resname"] = head or None
         result["resnr"] = middle or None
@@ -168,7 +168,7 @@ def parse_residue_label(label: Optional[str]) -> dict:
 
 
 def _legacy_item_to_record(tag: str, element: ET.Element) -> dict:
-    """把旧版 XML 的子元素式相互作用转成统一记录。"""
+    """Convert an older-XML child-element interaction into a unified record."""
     def text_of(name: str) -> str:
         node = element.find(name)
         return (node.text or "").strip() if node is not None and node.text else ""
@@ -197,7 +197,7 @@ def _legacy_item_to_record(tag: str, element: ET.Element) -> dict:
 
 
 def _new_item_to_record(tag: str, element: ET.Element) -> dict:
-    """把新版 XML 的属性式相互作用转成统一记录。"""
+    """Convert a newer-XML attribute-style interaction into a unified record."""
     attrib = element.attrib
     receptor = parse_residue_label(attrib.get("onf"))
     ligand = parse_residue_label(attrib.get("onp"))
@@ -237,37 +237,37 @@ def _new_item_to_record(tag: str, element: ET.Element) -> dict:
 
 
 def parse_plip_xml(path: Union[str, Path]) -> dict:
-    """解析 PLIP XML 报告。
+    """Parse a PLIP XML report.
 
     Args:
-        path: PLIP 生成的 ``report.xml`` 路径。
+        path: path to the ``report.xml`` produced by PLIP.
 
     Returns:
-        包含以下键的字典：
+        A dictionary with the keys:
 
-        - ``interactions``：扁平的相互作用记录列表
-        - ``by_type``：按类型分组的记录字典
-        - ``summary``：各类型计数与总数
-        - ``source``：源文件路径
-        - ``format``：``new`` 或 ``legacy``
+        - ``interactions``: flat list of interaction records
+        - ``by_type``: records grouped by type
+        - ``summary``: counts per type and total
+        - ``source``: source file path
+        - ``format``: ``new`` or ``legacy``
 
     Raises:
-        FileNotFoundError: 报告文件不存在。
-        ValueError: XML 无法解析。
+        FileNotFoundError: the report file does not exist.
+        ValueError: the XML cannot be parsed.
     """
     p = Path(path)
     if not p.exists():
-        raise FileNotFoundError(f"PLIP 报告不存在: {p}")
+        raise FileNotFoundError(f"PLIP report not found: {p}")
 
     try:
         tree = ET.parse(p)
     except ET.ParseError as exc:
-        raise ValueError(f"PLIP XML 解析失败: {p}: {exc}") from exc
+        raise ValueError(f"Failed to parse PLIP XML: {p}: {exc}") from exc
     root = tree.getroot()
 
     records: list[dict] = []
 
-    # 优先定位 <interactions> 容器；新版报告都有该节点
+    # Look for the <interactions> container first; newer reports always have it
     container = root.find("interactions")
     if container is None:
         container = root
@@ -283,7 +283,7 @@ def parse_plip_xml(path: Union[str, Path]) -> dict:
             for element in items:
                 records.append(_new_item_to_record(tag, element))
         else:
-            # 旧版：直接子节点没有统一标签名，按属性判定
+            # Older format: direct children have no common tag name, so decide by content
             for element in group:
                 if not isinstance(element.tag, str):
                     continue
@@ -307,10 +307,10 @@ def parse_plip_xml(path: Union[str, Path]) -> dict:
 
 
 def summarize_interactions(records: list[dict]) -> dict:
-    """统计相互作用数量。
+    """Count interactions.
 
     Returns:
-        含各类型计数与 ``total`` 的字典。
+        A dictionary with counts per type and ``total``.
     """
     summary = {tag: 0 for tag in PLIP_INTERACTION_TYPES}
     for record in records:
@@ -320,19 +320,19 @@ def summarize_interactions(records: list[dict]) -> dict:
 
 
 def _main(argv: Optional[list[str]] = None) -> int:
-    """命令行入口：解析 PLIP 报告并打印摘要。"""
+    """Command-line entry point: parse a PLIP report and print a summary."""
     import argparse
     import json
 
     parser = argparse.ArgumentParser(
-        prog="plip_parser", description="PLIP XML 报告解析器（命令行自检工具）"
+        prog="plip_parser", description="PLIP XML report parser (command-line self-check)"
     )
-    parser.add_argument("input", help="PLIP report.xml 路径")
-    parser.add_argument("--json", action="store_true", help="以 JSON 输出完整记录")
+    parser.add_argument("input", help="path to PLIP report.xml")
+    parser.add_argument("--json", action="store_true", help="print all records as JSON")
     args = parser.parse_args(argv)
 
     report = parse_plip_xml(args.input)
-    logger.info("格式: %s，总相互作用数: %d", report["format"], report["summary"]["total"])
+    logger.info("Format: %s, total interactions: %d", report["format"], report["summary"]["total"])
     for tag, count in report["summary"].items():
         if tag == "total":
             continue

@@ -1,43 +1,43 @@
 #!/usr/bin/env python3
-"""残基化学分类表 —— 链间接触类型判定的化学依据。
+"""Residue chemistry tables — the chemical basis for classifying inter-chain contacts.
 
-这个模块是整个技能的知识核心：**接触类型不是靠几何距离猜的，而是靠
-参与接触的两侧残基的化学性质组合判定的。**
+This module is the knowledge core of the skill: **contact types are not guessed from geometric distance; they are determined
+by the combination of chemical properties of the two residues in contact.**
 
-判定链条
+Chain of decisions
 --------
-1. **原子层面**：氢键要求一侧是供体原子（N/O 上带 H）、另一侧是受体原子
-   （N/O 上的孤对电子）。只靠距离无法区分氢键与任意极性接触。
-2. **残基层面**：盐桥要求正电残基（LYS/ARG/HIS）与负电残基（ASP/GLU）；
-   π-π 堆积要求两侧都是芳香族；阳离子-π 要求正电与芳香相遇。
-3. **距离层面**：原子间距小于该类型的作用距离上限才算接触。
+1. **Atom level**: a hydrogen bond needs a donor atom on one side (N/O carrying H) and an acceptor atom on the other
+   (a lone pair on N/O). Distance alone cannot distinguish a hydrogen bond from any polar contact.
+2. **Residue level**: a salt bridge needs a positive residue (LYS/ARG/HIS) and a negative residue (ASP/GLU);
+   π-π stacking needs aromatic residues on both sides; cation-π needs a positive residue meeting an aromatic one.
+3. **Distance level**: it counts as a contact only if the interatomic distance is below the type's upper limit.
 
-每种类型有各自的距离阈值 —— 氢键 3.5 Å、盐桥 4.0 Å、疏水 4.5 Å、
-π-π 5.0 Å、阳离子-π 6.0 Å。
+Each type has its own distance threshold — hydrogen bond 3.5 Å, salt bridge 4.0 Å, hydrophobic 4.5 Å,
+π-π 5.0 Å, cation-π 6.0 Å.
 
-来源
+Origin
 ----
-从老仓库 ``pymol_show/scripts/interaction count.py`` 移植。该脚本把这些
-分类表硬编码在函数调用里，且全部依赖 PyMOL 的 ``cmd`` 对象（必须先
-``pymol.finish_launching()``），**无法 headless 运行**。
+Ported from the legacy ``pymol_show/scripts/interaction count.py``. That script hard-coded these
+classification tables in function calls, and everything depended on PyMOL's ``cmd`` object (requiring
+``pymol.finish_launching()`` first), so it **could not run headless**.
 
-本模块把分类表抽成纯数据 + 纯函数，**零依赖**，可以在任何环境跑。
-PyMOL 降级为可选的渲染层。
+This module extracts the tables into pure data + pure functions, **with no dependencies**, so it runs anywhere.
+PyMOL is demoted to an optional rendering layer.
 
-修掉的问题
+Problems fixed
 ----------
-1. **分类表不一致** —— 老仓库里 ``donors`` 列表含 ASP/GLU（``hbond count.py``）
-   而 ``interaction count.py`` 的 ``donors`` 不含；``acceptors`` 在两处也不同。
-   同一套相互作用在不同脚本里被判成不同类型。现在统一到一份表。
-2. **ASP/GLU 被列为供体是错的** —— 羧基氧没有可离散的氢，不构成供体。
-   ASP/GLU 是纯受体。保留在 ``DONOR_AMBIGUOUS`` 里仅作对照说明。
-3. **缺少 HIS 的电荷态区分** —— HIS 在 pH 7 约 10% 质子化，既可作供体
-   也可作受体，但**不应**计入正电残基（老仓库的 ``positive`` 列表含 HIS，
-   会虚增盐桥数）。这里把 HIS 归入 ``POSITIVE_PARTIAL``，默认不参与
-   盐桥判定，除非显式开启。
-4. **CYS 未计入任何列表** —— 疏水列表漏了 CYS。
+1. **Inconsistent classification tables** — in the legacy repository the ``donors`` list included ASP/GLU (``hbond count.py``)
+   while the ``donors`` of ``interaction count.py`` did not; ``acceptors`` also differed between the two.
+   The same interaction was classified differently in different scripts. Now unified in one table.
+2. **Listing ASP/GLU as donors is wrong** — carboxyl oxygens carry no dissociable hydrogen, so they are not donors.
+   ASP/GLU are pure acceptors. They are kept in ``DONOR_AMBIGUOUS`` only for comparison.
+3. **No distinction for the charge state of HIS** — HIS is about 10% protonated at pH 7 and can act as donor
+   or acceptor, but **should not** count as a positive residue (the legacy ``positive`` list included HIS,
+   inflating salt-bridge counts). Here HIS is placed in ``POSITIVE_PARTIAL`` and by default does not take part
+   in salt-bridge assignment unless explicitly enabled.
+4. **CYS was in no list** — the hydrophobic list missed CYS.
 
-本模块只依赖 Python 标准库。
+This module depends only on the Python standard library.
 """
 
 from __future__ import annotations
@@ -73,75 +73,75 @@ __all__ = [
 ]
 
 
-# ---------------------------------------------------------------- 残基化学分类
+# ---------------------------------------------------------------- residue chemistry classes
 
-#: **氢键供体**残基 —— 侧链能提供 N-H / O-H 键。
+#: **Hydrogen-bond donor** residues — side chain can provide an N-H / O-H bond.
 #:
-#: 注意 **ASP / GLU 不在此列**：羧基（-COOH）上的氧虽然在质子化状态下
-#: 带氢，但它是**弱供体**（pKa ≈ 4），在生理 pH 下几乎完全去质子化，
-#: 作为氢键供体的贡献可以忽略。把它们当供体会虚增氢键数。
+#: Note that **ASP / GLU are not in this list**: although the oxygen of the carboxyl group (-COOH) carries
+#: hydrogen when protonated, it is a **weak donor** (pKa ≈ 4), almost completely deprotonated at physiological pH,
+#: so its contribution as hydrogen-bond donor is negligible. Treating them as donors inflates hydrogen-bond counts.
 DONORS = frozenset({
     "ARG", "ASN", "GLN", "HIS", "LYS", "SER", "THR", "TRP", "TYR",
 })
 
-#: **氢键受体**残基 —— 侧链有带孤对电子的 N / O。
+#: **Hydrogen-bond acceptor** residues — side chain has N / O with lone pairs.
 ACCEPTORS = frozenset({
     "ASN", "GLN", "HIS", "SER", "THR", "TYR",
     "ASP", "GLU",
 })
 
-#: **带正电**残基（生理 pH 下几乎完全质子化）—— 盐桥的供体侧。
+#: **Positively charged** residues (almost fully protonated at physiological pH) — the donor side of a salt bridge.
 POSITIVE = frozenset({"LYS", "ARG"})
 
-#: **部分带正电**残基 —— HIS 的咪唑基 pKa ≈ 6.0，生理 pH 下约 10% 质子化。
+#: **Partially positive** residues — the HIS imidazole has pKa ≈ 6.0 and is about 10% protonated at physiological pH.
 #:
-#: 老仓库把 HIS 直接算进正电残基，会**虚增盐桥数量**。这里单列出来，
-#: 默认**不**参与盐桥判定（:func:`classify_pair` 的 ``include_histidine``
-#: 参数控制）。
+#: The legacy repository counted HIS directly as positive, which **inflated salt-bridge counts**. It is listed separately here
+#: and by default does **not** take part in salt-bridge assignment (controlled by the ``include_histidine``
+#: parameter of :func:`classify_pair`).
 POSITIVE_PARTIAL = frozenset({"HIS"})
 
-#: **带负电**残基 —— 盐桥的受体侧。
+#: **Negatively charged** residues — the acceptor side of a salt bridge.
 NEGATIVE = frozenset({"ASP", "GLU"})
 
-#: **疏水**残基 —— 疏水接触的两侧。
+#: **Hydrophobic** residues — both sides of a hydrophobic contact.
 HYDROPHOBIC = frozenset({
     "ALA", "CYS", "ILE", "LEU", "MET", "PHE", "PRO", "TRP", "VAL",
 })
 
-#: **芳香族**残基 —— π-π 堆积与阳离子-π 的参与者。
+#: **Aromatic** residues — participants in π-π stacking and cation-π.
 AROMATIC = frozenset({"PHE", "TRP", "TYR", "HIS"})
 
-#: 可电离残基（带电 + 部分带电），用于"这个残基的电荷状态"判定。
+#: Ionisable residues (charged + partially charged), used to decide "the charge state of this residue".
 IONIZABLE = POSITIVE | NEGATIVE | POSITIVE_PARTIAL
 
-#: 标准氨基酸三字母码全集（用于校验输入）
+#: Full set of standard amino-acid three-letter codes (for input validation)
 STANDARD_RESIDUES = frozenset({
     "ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS", "ILE",
     "LEU", "LYS", "MET", "PHE", "PRO", "SER", "THR", "TRP", "TYR", "VAL",
 })
 
-#: 非标准残基（配体、水、离子等 HETATM 残基）的接触类型标记。
+#: Contact type marker for non-standard residues (ligands, water, ions and other HETATM residues).
 #:
-#: 配体接触**不参与**残基级化学分类 —— 我们不知道配体是芳香还是极性、
-#: 是否带电，套用氨基酸的分类表会得出无意义的结论（比如把苯环配体
-#: 当成"疏水残基"，把带电配体当成"负电残基"）。
+#: Ligand contacts **do not take part** in residue-level chemistry classification — we do not know whether a ligand is aromatic or polar,
+#: or charged; applying amino-acid tables would give meaningless conclusions (e.g. treating a benzene-ring ligand
+#: as a "hydrophobic residue", or a charged ligand as a "negative residue").
 #:
-#: 但配体接触**也不该被静默丢弃** —— 配体结合位点往往就是研究热点。
-#: 所以这类接触会被单独标记为 ``Ligand_contact``，距离照常报告。
+#: But ligand contacts **should not be silently dropped** either — ligand binding sites are often the focus of a study.
+#: So these contacts are tagged separately as ``Ligand_contact``, and their distance is reported as usual.
 LIGAND_CONTACT = "Ligand_contact"
 
 
-# ---------------------------------------------------------------- 接触规则
+# ---------------------------------------------------------------- contact rules
 
 @dataclass(frozen=True)
 class ContactRule:
-    """一种相互作用类型的判定规则。
+    """Assignment rule for one interaction type.
 
     Attributes:
-        name: 类型标识（CSV 里的 ``Interaction_Type`` 值）。
-        label: 中文显示名。
-        max_distance: 原子间距上限（Å）。
-        description: 判定条件的人类可读描述。
+        name: type identifier (the ``Interaction_Type`` value in the CSV).
+        label: display name.
+        max_distance: upper limit of the interatomic distance (Å).
+        description: human-readable description of the criteria.
     """
 
     name: str
@@ -150,60 +150,60 @@ class ContactRule:
     description: str
 
 
-#: 全部接触类型。顺序即报告与 CSV 里的排序顺序。
+#: All contact types. The order is the sort order in reports and the CSV.
 INTERACTION_TYPES: tuple[ContactRule, ...] = (
     ContactRule(
         name="Hydrogen_bond",
-        label="氢键",
+        label="Hydrogen bond",
         max_distance=3.5,
-        description="一侧为氢键供体残基、另一侧为受体残基，原子间距 ≤ 3.5 Å",
+        description="hydrogen-bond donor residue on one side, acceptor residue on the other, interatomic distance ≤ 3.5 Å",
     ),
     ContactRule(
         name="Salt_bridge",
-        label="盐桥",
+        label="Salt bridge",
         max_distance=4.0,
-        description="正电残基（LYS/ARG）与负电残基（ASP/GLU）之间，原子间距 ≤ 4.0 Å",
+        description="between a positive residue (LYS/ARG) and a negative residue (ASP/GLU), interatomic distance ≤ 4.0 Å",
     ),
     ContactRule(
         name="Hydrophobic",
-        label="疏水接触",
+        label="Hydrophobic contact",
         max_distance=4.5,
-        description="两侧均为疏水残基，原子间距 ≤ 4.5 Å",
+        description="hydrophobic residues on both sides, interatomic distance ≤ 4.5 Å",
     ),
     ContactRule(
         name="Pi_Pi",
-        label="π-π 堆积",
+        label="π-π stacking",
         max_distance=5.0,
-        description="两侧均为芳香族残基，原子间距 ≤ 5.0 Å",
+        description="aromatic residues on both sides, interatomic distance ≤ 5.0 Å",
     ),
     ContactRule(
         name="Cation_Pi",
-        label="阳离子-π",
+        label="Cation-π",
         max_distance=6.0,
-        description="正电残基与芳香族残基之间，原子间距 ≤ 6.0 Å",
+        description="between a positive residue and an aromatic residue, interatomic distance ≤ 6.0 Å",
     ),
 )
 
 
-# ---------------------------------------------------------------- 判定函数
+# ---------------------------------------------------------------- classification functions
 
 
 def _norm(res_name: str) -> str:
-    """残基名归一化：大写 + 去掉首尾空白。"""
+    """Normalise a residue name: upper case + strip surrounding whitespace."""
     return (res_name or "").strip().upper()
 
 
 def is_donor_residue(res_name: str, include_ambiguous: bool = False) -> bool:
-    """该残基能否作为氢键供体。
+    """Whether the residue can act as a hydrogen-bond donor.
 
-    参数
+    Parameters
     ----
     res_name
-        残基三字母码。
+        Three-letter residue code.
     include_ambiguous
-        是否把 ASP/GLU 也算作（弱）供体。默认 **False** ——
-        羧基在生理 pH 下去质子化，不是有效供体。老仓库把 ASP/GLU
-        列进供体表，会虚增氢键数量。
+        Whether to also count ASP/GLU as (weak) donors. Default **False** —
+        carboxyl groups are deprotonated at physiological pH and are not effective donors. The legacy repository listed ASP/GLU
+        as donors, which inflated hydrogen-bond counts.
     """
     name = _norm(res_name)
     if name in DONORS:
@@ -214,21 +214,21 @@ def is_donor_residue(res_name: str, include_ambiguous: bool = False) -> bool:
 
 
 def is_acceptor_residue(res_name: str) -> bool:
-    """该残基能否作为氢键受体。"""
+    """Whether the residue can act as a hydrogen-bond acceptor."""
     return _norm(res_name) in ACCEPTORS
 
 
 def is_positive_residue(res_name: str, include_histidine: bool = False) -> bool:
-    """该残基是否带正电。
+    """Whether the residue is positively charged.
 
-    参数
+    Parameters
     ----
     res_name
-        残基三字母码。
+        Three-letter residue code.
     include_histidine
-        是否把 HIS 算作正电。默认 **False** —— HIS 咪唑基 pKa ≈ 6.0，
-        生理 pH 下仅约 10% 质子化。老仓库直接把它算进正电列表，
-        会虚增盐桥数量。
+        Whether to count HIS as positive. Default **False** — the HIS imidazole has pKa ≈ 6.0
+        and is only about 10% protonated at physiological pH. The legacy repository counted it as positive,
+        which inflated salt-bridge counts.
     """
     name = _norm(res_name)
     if name in POSITIVE:
@@ -239,39 +239,39 @@ def is_positive_residue(res_name: str, include_histidine: bool = False) -> bool:
 
 
 def is_negative_residue(res_name: str) -> bool:
-    """该残基是否带负电。"""
+    """Whether the residue is negatively charged."""
     return _norm(res_name) in NEGATIVE
 
 
 def is_hydrophobic_residue(res_name: str) -> bool:
-    """该残基是否疏水。"""
+    """Whether the residue is hydrophobic."""
     return _norm(res_name) in HYDROPHOBIC
 
 
 def is_aromatic_residue(res_name: str) -> bool:
-    """该残基是否芳香族。"""
+    """Whether the residue is aromatic."""
     return _norm(res_name) in AROMATIC
 
 
 def is_standard_residue(res_name: str) -> bool:
-    """该残基是否标准氨基酸（20 种）。
+    """Whether the residue is a standard amino acid (the 20).
 
-    非标准残基（配体、水、离子、修饰残基）无法套用氨基酸的化学分类表。
+    Non-standard residues (ligands, water, ions, modified residues) cannot be classified with amino-acid chemistry tables.
     """
     return _norm(res_name) in STANDARD_RESIDUES
 
 
 def residue_kind(res_name: str) -> str:
-    """残基的类别。
+    """Category of the residue.
 
-    返回
+    Returns
     ----
     ``"standard"``
-        标准氨基酸 —— 参与完整的化学分类判定。
+        standard amino acid — takes part in the full chemistry classification.
     ``"ligand"``
-        非标准残基（配体等）—— 只标记接触，不做化学分类。
+        non-standard residue (ligand etc.) — contact is tagged only, without chemistry classification.
     ``"water"``
-        水分子。
+        water molecule.
     """
     name = _norm(res_name)
     if name in STANDARD_RESIDUES:
@@ -288,39 +288,39 @@ def classify_pair(
     include_histidine: bool = False,
     include_ambiguous_donors: bool = False,
 ) -> Optional[str]:
-    """判定两个残基之间属于哪种相互作用。
+    """Decide which interaction type applies between two residues.
 
-    参数
+    Parameters
     ----
     res_a
-        第一个残基的三字母码。
+        Three-letter code of the first residue.
     res_b
-        第二个残基的三字母码。
+        Three-letter code of the second residue.
     distance
-        参与接触的两个原子间的最小距离（Å）。
+        Minimum distance between two atoms in contact (Å).
     include_histidine
-        是否把 HIS 当作正电残基（影响盐桥与阳离子-π）。
+        Whether to treat HIS as positively charged (affects salt bridges and cation-π).
     include_ambiguous_donors
-        是否把 ASP/GLU 当作弱供体（影响氢键）。
+        Whether to treat ASP/GLU as weak donors (affects hydrogen bonds).
 
-    返回
+    Returns
     ----
-    相互作用类型名（``INTERACTION_TYPES`` 里的 ``name``）；
-    不满足任何类型时返回 ``None``。
+    Interaction type name (the ``name`` in ``INTERACTION_TYPES``);
+    ``None`` if no type applies.
 
-    说明
+    Notes
     ----
-    判定**按优先级顺序**进行，一个残基对只归入**第一个**匹配的类型。
-    优先级反映的是"特异性"：氢键比疏水接触更具体，
-    盐桥比一般的极性接触更具体。
+    Assignment follows **priority order**; a residue pair is placed only in the **first** matching type.
+    The priority reflects "specificity": a hydrogen bond is more specific than a hydrophobic contact,
+    a salt bridge more specific than a general polar contact.
 
-    但有两个例外，它们是**叠加**而非互斥的：
+    There are two exceptions, which are **additive** rather than mutually exclusive:
 
-    - **π-π 堆积**：两侧都是芳香族时，即使同时也是疏水的，
-      也应报 π-π（信息量更大）。
-    - **阳离子-π**：正电与芳香相遇时同理。
+    - **π-π stacking**: when both sides are aromatic, report π-π even if they are also hydrophobic
+      (it carries more information).
+    - **cation-π**: likewise when a positive residue meets an aromatic one.
 
-    这两类由 :func:`classify_pair_multi` 统一处理。
+    Both are handled by :func:`classify_pair_multi`.
     """
     hits = classify_pair_multi(
         res_a, res_b, distance,
@@ -337,40 +337,40 @@ def classify_pair_multi(
     include_histidine: bool = False,
     include_ambiguous_donors: bool = False,
 ) -> list[str]:
-    """判定残基对的全部相互作用类型（按优先级排序）。
+    """Determine all interaction types of a residue pair (sorted by priority).
 
-    与 :func:`classify_pair` 的区别：这里返回**全部**匹配的类型，
-    而不是只返回第一个。用于"一个残基对既是盐桥又是氢键"这类情况 ——
-    这在实际结构里很常见（比如 ARG 的胍基与 ASP 的羧基）。
+    Difference from :func:`classify_pair`: this returns **all** matching types
+    rather than only the first. Used for cases where "a residue pair is both a salt bridge and a hydrogen bond" —
+    common in real structures (e.g. the ARG guanidinium with the ASP carboxyl).
 
-    参数
+    Parameters
     ----
     res_a, res_b
-        两侧残基的三字母码。
+        Three-letter codes of the two residues.
     distance
-        最小原子间距（Å）。
+        Minimum interatomic distance (Å).
     include_histidine
-        是否把 HIS 当作正电残基。
+        Whether to treat HIS as positively charged.
     include_ambiguous_donors
-        是否把 ASP/GLU 当作弱供体。
+        Whether to treat ASP/GLU as weak donors.
 
-    返回
+    Returns
     ----
-    相互作用类型名列表，按优先级从高到低。
+    List of interaction type names, from highest to lowest priority.
 
-    说明
+    Notes
     ----
-    当**任一侧**是非标准残基（配体等）时，返回 ``["Ligand_contact"]`` ——
-    不套用氨基酸分类表。这不是"未分类"，而是"以另一种方式分类"：
-    它明确告诉使用者"这是一个配体接触，具体的相互作用类型需要用
-    PLIP 或其他专用工具判定"。
+    When **either side** is a non-standard residue (ligand etc.), returns ``["Ligand_contact"]`` —
+    amino-acid tables are not applied. This is not "unclassified" but "classified differently":
+    it tells the user explicitly "this is a ligand contact; the specific interaction type must be determined with
+    PLIP or another dedicated tool".
     """
     a = _norm(res_a)
     b = _norm(res_b)
 
     hits: list[str] = []
 
-    # ---- 配体接触：不做残基级化学分类 ----
+    # ---- Ligand contact: no residue-level chemistry classification ----
     kind_a = residue_kind(a)
     kind_b = residue_kind(b)
     if kind_a != "standard" or kind_b != "standard":
@@ -378,7 +378,7 @@ def classify_pair_multi(
             return []
         return [LIGAND_CONTACT]
 
-    # ---- 氢键 ----
+    # ---- Hydrogen bond ----
     hb_cutoff = INTERACTION_TYPES[0].max_distance
     if distance <= hb_cutoff:
         donor_a = is_donor_residue(a, include_ambiguous_donors)
@@ -388,7 +388,7 @@ def classify_pair_multi(
         if (donor_a and acceptor_b) or (donor_b and acceptor_a):
             hits.append("Hydrogen_bond")
 
-    # ---- 盐桥 ----
+    # ---- Salt bridge ----
     salt_cutoff = INTERACTION_TYPES[1].max_distance
     if distance <= salt_cutoff:
         pos_a = is_positive_residue(a, include_histidine)
@@ -398,13 +398,13 @@ def classify_pair_multi(
         if (pos_a and neg_b) or (pos_b and neg_a):
             hits.append("Salt_bridge")
 
-    # ---- π-π 堆积 ----
+    # ---- π-π stacking ----
     pi_cutoff = INTERACTION_TYPES[3].max_distance
     if distance <= pi_cutoff:
         if is_aromatic_residue(a) and is_aromatic_residue(b):
             hits.append("Pi_Pi")
 
-    # ---- 阳离子-π ----
+    # ---- Cation-π ----
     cat_cutoff = INTERACTION_TYPES[4].max_distance
     if distance <= cat_cutoff:
         pos_a = is_positive_residue(a, include_histidine)
@@ -414,7 +414,7 @@ def classify_pair_multi(
         if (pos_a and aro_b) or (pos_b and aro_a):
             hits.append("Cation_Pi")
 
-    # ---- 疏水接触 ----
+    # ---- Hydrophobic contact ----
     ph_cutoff = INTERACTION_TYPES[2].max_distance
     if distance <= ph_cutoff:
         if is_hydrophobic_residue(a) and is_hydrophobic_residue(b):
@@ -424,17 +424,17 @@ def classify_pair_multi(
 
 
 def distance_cutoff(interaction_type: str) -> float:
-    """取某个相互作用类型的距离阈值（Å）。"""
+    """Get the distance threshold of an interaction type (Å)."""
     for rule in INTERACTION_TYPES:
         if rule.name == interaction_type:
             return rule.max_distance
-    raise KeyError(f"未知相互作用类型: {interaction_type!r}")
+    raise KeyError(f"unknown interaction type: {interaction_type!r}")
 
 
 def describe_rules() -> list[dict]:
-    """返回全部接触规则的描述（供文档与报告使用）。
+    """Return descriptions of all contact rules (for documentation and reports).
 
-    包含 5 种残基级化学类型，外加配体接触这一特殊类别。
+    Includes the 5 residue-level chemistry types plus the special ligand-contact category.
     """
     rules = [
         {
@@ -447,11 +447,11 @@ def describe_rules() -> list[dict]:
     ]
     rules.append({
         "name": LIGAND_CONTACT,
-        "label": "配体接触",
+        "label": "Ligand contact",
         "max_distance": None,
         "description": (
-            "接触涉及非标准残基（配体、水、离子等），不套用残基级化学分类；"
-            "具体类型需用 PLIP 等专用工具判定"
+            "contact involves a non-standard residue (ligand, water, ion, etc.); residue-level chemistry classification is not applied; "
+            "determine the specific type with a dedicated tool such as PLIP"
         ),
     })
     return rules

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""结构几何量计算（纯 Python，仅依赖标准库）。
+"""Structural geometry (pure Python, standard library only).
 
-提供：
+Provides:
 
-- 回旋半径（radius of gyration, Rg）及其分量分解
-- 陀螺张量（gyration tensor）主轴分解与形状描述符
-- 瞬时偶极矩（由原子部分电荷估算）
-- 端到端距离、包围盒、惯性椭球形状分类
+- radius of gyration (Rg) and its component decomposition
+- gyration tensor principal-axis decomposition and shape descriptors
+- instantaneous dipole moment (estimated from atomic partial charges)
+- end-to-end distance, bounding box, inertia-ellipsoid shape class
 
-所有计算都以质量加权的质心为原点，符合高分子物理的常规定义。
+All quantities use the mass-weighted centre of mass as origin, following the usual polymer-physics definitions.
 
 Usage:
     from geometry import radius_of_gyration, gyration_tensor, shape_descriptors
@@ -39,7 +39,7 @@ __all__ = [
     "bounding_box",
 ]
 
-# 元素 -> 原子质量（u）
+# Element -> atomic mass (u)
 ATOMIC_MASS = {
     "H": 1.008, "C": 12.011, "N": 14.007, "O": 15.999, "S": 32.06,
     "P": 30.974, "F": 18.998, "CL": 35.45, "BR": 79.904, "I": 126.904,
@@ -47,7 +47,7 @@ ATOMIC_MASS = {
     "FE": 55.845, "MN": 54.938, "CU": 63.546, "SE": 78.971, "PBE": 207.2,
 }
 
-# 元素 -> 近似部分电荷（e），用于瞬时偶极估算（简化模型）
+# Element -> approximate partial charge (e), for the instantaneous dipole estimate (simplified model)
 ELEMENT_PARTIAL_CHARGE = {
     "H": 0.31, "C": 0.05, "N": -0.30, "O": -0.42, "S": -0.20,
     "P": 0.35, "F": -0.32, "CL": -0.35, "BR": -0.30, "I": -0.25,
@@ -59,12 +59,12 @@ Coord = Sequence[float]
 
 
 def _mass_of(atom) -> float:
-    """取原子的质量（u），未知元素按碳处理。"""
+    """Return the atom's mass (u); unknown elements are treated as carbon."""
     return ATOMIC_MASS.get(atom.element.upper(), 12.011)
 
 
 def _mass_center(atoms: Sequence) -> tuple[Coord, float]:
-    """返回质量中心与总质量。"""
+    """Return the centre of mass and the total mass."""
     total = sum(_mass_of(a) for a in atoms)
     if total <= 0:
         return (0.0, 0.0, 0.0), 0.0
@@ -75,21 +75,21 @@ def _mass_center(atoms: Sequence) -> tuple[Coord, float]:
 
 
 def radius_of_gyration(atoms: Sequence) -> dict:
-    """计算回旋半径及分量。
+    """Compute the radius of gyration and its components.
 
-    公式（质量加权）::
+    Formula (mass-weighted)::
 
         Rg = sqrt( sum_i m_i * |r_i - R_cm|^2 / sum_i m_i )
 
-    同时给出各坐标轴上的分量 Rg_x / Rg_y / Rg_z（以质心为原点），
-    以及以 Cα 子集计算的结果（用于与文献中的 Rg 对齐）。
+    Also returns the per-axis components Rg_x / Rg_y / Rg_z (centre of mass as origin),
+    and the value computed over the Cα subset (to compare with Rg values in the literature).
 
     Args:
-        atoms: 原子序列（需具备 ``x``/``y``/``z``/``element`` 属性）。
+        atoms: atom sequence (needs ``x``/``y``/``z``/``element`` attributes).
 
     Returns:
-        包含 ``rg``（Å）、``rg_components``、``n_atoms``、``total_mass``、
-        ``rg_ca`` 的字典；无原子时所有数值为 0。
+        A dictionary with ``rg`` (Å), ``rg_components``, ``n_atoms``, ``total_mass``,
+        ``rg_ca``; all values are 0 if there are no atoms.
     """
     if not atoms:
         return {
@@ -142,15 +142,15 @@ def radius_of_gyration(atoms: Sequence) -> dict:
 
 
 def gyration_tensor(atoms: Sequence) -> dict:
-    """计算质量加权的陀螺张量并做主轴分解。
+    """Compute the mass-weighted gyration tensor and its principal-axis decomposition.
 
-    陀螺张量 S = sum_i m_i (r_i - R_cm)(r_i - R_cm)^T，
-    三个特征值对应主轴上的回旋半径平方（除以总质量）。
-    特征分解采用 Jacobi 旋转法（纯 Python，无 numpy 依赖）。
+    Gyration tensor S = sum_i m_i (r_i - R_cm)(r_i - R_cm)^T;
+    the three eigenvalues are the squared radii of gyration along the principal axes (divided by total mass).
+    The eigendecomposition uses Jacobi rotations (pure Python, no numpy dependency).
 
     Returns:
         ``{"eigenvalues": [a, b, c], "axes": [[u1],[u2],[u3]], "rg": ...}``
-        特征值已降序排列。
+        Eigenvalues are sorted in descending order.
     """
     if not atoms:
         return {"eigenvalues": [0.0, 0.0, 0.0], "axes": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "rg": 0.0}
@@ -182,16 +182,16 @@ def gyration_tensor(atoms: Sequence) -> dict:
 
 
 def _jacobi_eigen(matrix: list[list[float]], max_sweeps: int = 100, tol: float = 1e-12):
-    """对称 3x3 矩阵的 Jacobi 特征分解。
+    """Jacobi eigendecomposition of a symmetric 3x3 matrix.
 
     Args:
-        matrix: 3x3 对称矩阵（按行给出）。
-        max_sweeps: 最大旋转次数。
-        tol: 收敛阈值。
+        matrix: symmetric 3x3 matrix (given by rows).
+        max_sweeps: maximum number of rotations.
+        tol: convergence threshold.
 
     Returns:
-        ``(eigenvalues, eigenvectors)``，特征值降序，``eigenvectors[k]``
-        是第 k 个特征值对应的单位主轴向量。
+        ``(eigenvalues, eigenvectors)``, eigenvalues descending; ``eigenvectors[k]``
+        is the unit principal-axis vector for the k-th eigenvalue.
     """
     a = [row[:] for row in matrix]
     v = [[1.0 if i == j else 0.0 for j in range(3)] for i in range(3)]
@@ -229,14 +229,14 @@ def _jacobi_eigen(matrix: list[list[float]], max_sweeps: int = 100, tol: float =
 
 
 def shape_descriptors(atoms: Sequence) -> dict:
-    """由陀螺张量特征值导出形状描述符。
+    """Derive shape descriptors from the gyration-tensor eigenvalues.
 
-    特征值按 **降序** 记为 ``λ1 ≥ λ2 ≥ λ3``（分别对应最长、中等、最短主轴）：
+    Eigenvalues in **descending** order are ``λ1 ≥ λ2 ≥ λ3`` (longest, middle and shortest principal axis):
 
-    - ``asphericity`` b = λ1 - λ2（棒状程度；球形为 0）
+    - ``asphericity`` b = λ1 - λ2 (degree of rod-likeness; 0 for a sphere)
     - ``acylindricity`` c = λ2 - λ3
-    - ``relative_shape_anisotropy`` kappa = 0.5 * (b² + c²) / Rg⁴（0 = 球形，1 = 棒形）
-    - ``shape_class``：rod / coil / sphere 的经验判据
+    - ``relative_shape_anisotropy`` kappa = 0.5 * (b² + c²) / Rg⁴ (0 = sphere, 1 = rod)
+    - ``shape_class``: empirical rod / coil / sphere criterion
     """
     gt = gyration_tensor(atoms)
     lam = gt["eigenvalues"]
@@ -266,13 +266,13 @@ def shape_descriptors(atoms: Sequence) -> dict:
 
 
 def instantaneous_dipole(atoms: Sequence) -> dict:
-    """估算瞬时偶极矩（Debye）。
+    """Estimate the instantaneous dipole moment (Debye).
 
-    使用元素级简化部分电荷（见 ``ELEMENT_PARTIAL_CHARGE``），
-    对所有原子求和：``mu = sum_i q_i * r_i``（以质心为原点则电荷和为 0）。
+    Uses simplified element-level partial charges (see ``ELEMENT_PARTIAL_CHARGE``)
+    and sums over all atoms: ``mu = sum_i q_i * r_i`` (with the centre of mass as origin, the charges sum to 0).
 
-    该值是数量级的粗略估计，仅用于不同体系/构象之间的相对比较，
-    不应与 QM 计算的偶极矩直接对照。
+    The value is a rough order-of-magnitude estimate, only for relative comparison between systems/conformations;
+    it should not be compared directly with dipole moments from QM calculations.
     """
     if not atoms:
         return {"dipole": (0.0, 0.0, 0.0), "magnitude": 0.0, "n_charged": 0}
@@ -298,14 +298,14 @@ def instantaneous_dipole(atoms: Sequence) -> dict:
 
 
 def end_to_end_distance(atoms: Sequence) -> float:
-    """首尾原子间距离（Å）。"""
+    """Distance between the first and last atom (Å)."""
     if len(atoms) < 2:
         return 0.0
     return math.dist(atoms[0].coord, atoms[-1].coord)
 
 
 def bounding_box(atoms: Iterable) -> dict:
-    """包围盒（Å）。"""
+    """Bounding box (Å)."""
     xs: list[float] = []
     ys: list[float] = []
     zs: list[float] = []
@@ -322,21 +322,21 @@ def bounding_box(atoms: Iterable) -> dict:
 
 
 def _main(argv: Optional[list[str]] = None) -> int:
-    """命令行入口：解析 PDB 并打印几何量。"""
+    """Command-line entry point: parse a PDB file and print geometric quantities."""
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="geometry", description="结构几何量计算（命令行自检工具）"
+        prog="geometry", description="Structural geometry (command-line self-check)"
     )
-    parser.add_argument("input", help="PDB 文件路径")
+    parser.add_argument("input", help="path to a PDB file")
     args = parser.parse_args(argv)
 
     structure = parse_pdb_file(args.input)
     atoms = structure.atoms()
     logger.info("Rg: %.3f Å", radius_of_gyration(atoms)["rg"])
     shape = shape_descriptors(atoms)
-    logger.info("形状: %s (κ=%.4f)", shape["shape_class"], shape["relative_shape_anisotropy"])
-    logger.info("偶极矩: %.3f D", instantaneous_dipole(atoms)["magnitude"])
+    logger.info("Shape: %s (κ=%.4f)", shape["shape_class"], shape["relative_shape_anisotropy"])
+    logger.info("Dipole moment: %.3f D", instantaneous_dipole(atoms)["magnitude"])
     return 0
 
 

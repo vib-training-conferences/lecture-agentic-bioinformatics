@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""二级结构判定：DSSP 外部程序 + 内置简化 DSSP 回退实现。
+"""Secondary-structure assignment: external DSSP program + built-in simplified DSSP fallback.
 
-模块提供两条独立通路：
+The module provides two independent routes:
 
-1. :func:`run_external_dssp` —— 调用系统中的 ``mkdssp`` / ``dssp`` 可执行文件，
-   解析其标准输出（mmCIF 之前的传统 DSSP 文本格式）。
-2. :func:`assign_secondary_structure` —— 内置的简化 DSSP 实现，
-   不依赖任何外部程序：
+1. :func:`run_external_dssp` — calls an ``mkdssp`` / ``dssp`` executable on the system
+   and parses its standard output (the classic DSSP text format used before mmCIF).
+2. :func:`assign_secondary_structure` — a built-in simplified DSSP implementation
+   that needs no external program:
 
-   - 计算骨架 N-H 与 C=O 之间的**氢键能量**（Kabsch & Sander 1983 静电模型，
-     含侧链修正项），据此识别 ``n -> n+4``（α 螺旋）、``n -> n+3``（3-10 螺旋）、
-     ``n -> n+5``（π 螺旋）以及 β-桥/梯形；
-   - 结合 φ/ψ 二面角与 DSSP 的 n-turn 定义（``n -> n+3``）判定转角与弯折；
-   - 剩余残基按 Ramachandran 区域归类为 coil。
+   - computes the **hydrogen-bond energy** between backbone N-H and C=O (Kabsch & Sander 1983 electrostatic model,
+     with a side-chain correction term), and from it identifies ``n -> n+4`` (α-helix), ``n -> n+3`` (3-10 helix),
+     ``n -> n+5`` (π-helix) and β-bridges/ladders;
+   - assigns turns and bends from the φ/ψ dihedrals and the DSSP n-turn definition (``n -> n+3``);
+   - classifies the remaining residues as coil by Ramachandran region.
 
-两条通路输出的残基级记录结构一致，可直接互换。
+Both routes produce residue-level records with the same structure, so they are interchangeable.
 
 Usage:
     from secondary_structure import assign_secondary_structure
@@ -31,8 +31,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-# 把同目录的脚本模块目录加入 sys.path，
-# 保证本文件既能被当作库 import，也能被直接执行。
+# Add this script's directory to sys.path,
+# so that this file can be imported as a library and also run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from typing import Optional, Union
@@ -47,42 +47,42 @@ __all__ = [
     "classify_phi_psi",
 ]
 
-# DSSP 八类代码 -> 中文/英文说明
+# DSSP eight-state codes -> descriptions
 DSSP_CODES = {
-    "H": "Alpha helix (α-螺旋)",
-    "G": "3-10 helix (3-10 螺旋)",
-    "I": "Pi helix (π-螺旋)",
-    "E": "Extended strand (β-折叠股)",
-    "B": "Beta bridge (β-桥)",
-    "T": "Turn (转角)",
-    "S": "Bend (弯折)",
-    "-": "Coil (无规卷曲)",
+    "H": "Alpha helix",
+    "G": "3-10 helix",
+    "I": "Pi helix",
+    "E": "Extended strand",
+    "B": "Beta bridge",
+    "T": "Turn",
+    "S": "Bend",
+    "-": "Coil",
 }
 
 HELIX_CODES = {"H", "G", "I"}
 SHEET_CODES = {"E", "B"}
 COIL_CODES = {"T", "S", "-"}
 
-# Kabsch-Sander 氢键能量系数（单位 kcal/mol）
+# Kabsch-Sander hydrogen-bond energy coefficients (kcal/mol)
 HBOND_ENERGY_CONST = -27.888
 HBOND_ENERGY_DISTANCE_COEFF = 332.0
 HBOND_ENERGY_Q1Q2F = 0.084 * 332.0
 HBOND_ENERGY_F = 0.20
 
-# DSSP 使用的 C=O 与 N-H 距离（Å），超出即认为不是氢键
+# C=O and N-H distances used by DSSP (Å); beyond these it is not considered a hydrogen bond
 HBOND_MAX_DISTANCE = 5.5
 
-# 常见残基的酰胺氢位置修正（PDB 中 H 原子常常缺失，需要几何重建）
-# 键长 C-N = 1.32 Å，N-H = 1.00 Å
+# Amide hydrogen position correction for common residues (H atoms are often missing from PDB files and must be rebuilt geometrically)
+# Bond lengths C-N = 1.32 Å, N-H = 1.00 Å
 C_N_BOND = 1.32
 N_H_BOND = 1.00
 C_O_BOND = 1.24
-# 骨架 N-H 与 N-C(prev) 的键角（度），用于几何重建虚拟氢
+# Bond angle between backbone N-H and N-C(prev) (degrees), used to rebuild the virtual hydrogen
 N_H_ANGLE_DEG = 119.0
 
 
 def find_dssp_executable(candidates: tuple[str, ...] = ("mkdssp", "dssp", "mkdssp.exe")) -> Optional[str]:
-    """在 PATH 中查找 DSSP 可执行文件。"""
+    """Find a DSSP executable on PATH."""
     for name in candidates:
         found = shutil.which(name)
         if found:
@@ -91,7 +91,7 @@ def find_dssp_executable(candidates: tuple[str, ...] = ("mkdssp", "dssp", "mkdss
 
 
 def _classify_backbone_atom(atom: Atom) -> Optional[str]:
-    """判断骨架原子属于 N 端 / C 端 / 羰基氧。"""
+    """Decide whether a backbone atom is N-terminal / C-terminal / carbonyl oxygen."""
     name = atom.name.upper()
     if name == "N":
         return "N"
@@ -103,29 +103,29 @@ def _classify_backbone_atom(atom: Atom) -> Optional[str]:
 def _rebuild_amide_hydrogens(
     residue: Residue, prev_c: Optional[Atom]
 ) -> Optional[tuple[float, float, float]]:
-    """重建酰胺氢原子的坐标。
+    """Rebuild the coordinates of the amide hydrogen.
 
-    绝大多数实验结构（X 射线 / NMR）不含极性氢原子。DSSP 用的是
-    骨架 N 原子与**虚拟氢**的位置构成 N-H 供体。这里用几何法重建。
+    Most experimental structures (X-ray / NMR) contain no polar hydrogens. DSSP uses
+    the backbone N atom and a **virtual hydrogen** as the N-H donor. Here it is rebuilt geometrically.
 
-    几何原理：肽键是平面的（trans 构型），前一个羰基碳 C(prev)、N、CA
-    与酰胺氢 H 近似共面。N 上有三条键：C(prev)-N、CA-N、N-H，
-    键角分别约为 121.7°、119°、119°。因此：
+    Geometry: the peptide bond is planar (trans), so the preceding carbonyl carbon C(prev), N, CA
+    and the amide hydrogen H are approximately coplanar. N has three bonds: C(prev)-N, CA-N, N-H,
+    with bond angles of about 121.7°, 119° and 119°. Therefore:
 
-    - 设 ``u1`` 为 N→C(prev) 的单位向量，``u2`` 为 N→CA 的单位向量；
-    - 设 ``θ`` 为 u1 与 u2 的夹角，``e2`` 为 u2 在垂直于 u1 平面内的分量方向；
-    - 令 ``h = cos(119°)·u1 + B·e2``，由 ``angle(h, u2) = 119°`` 解出
-      ``B = cos(119°)·(1 - cosθ) / sinθ``。
+    - let ``u1`` be the unit vector N→C(prev) and ``u2`` the unit vector N→CA;
+    - let ``θ`` be the angle between u1 and u2, and ``e2`` the direction of the component of u2 perpendicular to u1;
+    - let ``h = cos(119°)·u1 + B·e2``; solving ``angle(h, u2) = 119°`` gives
+      ``B = cos(119°)·(1 - cosθ) / sinθ``.
 
-    这样得到的 N-H 键长 1.00 Å，键角与真实几何一致，氢原子指向
-    C=O 氧原子一侧，从而使 i→i+4 的 α-螺旋氢键能被正确识别。
+    This gives an N-H bond length of 1.00 Å with bond angles matching real geometry, and the hydrogen points
+    towards the C=O oxygen, so that i→i+4 α-helix hydrogen bonds are identified correctly.
 
     Args:
-        residue: 当前残基。
-        prev_c: 前一残基的羰基碳原子（链首时为 None）。
+        residue: current residue.
+        prev_c: carbonyl carbon of the preceding residue (None at the chain start).
 
     Returns:
-        氢原子坐标，缺失关键原子时返回 None。
+        Hydrogen coordinates, or None if key atoms are missing.
     """
     n_atom = residue.get("N")
     if n_atom is None or prev_c is None:
@@ -151,7 +151,7 @@ def _rebuild_amide_hydrogens(
     if sin_theta < 1e-6:
         return None
 
-    # e2: u2 在垂直于 u1 平面内的单位分量
+    # e2: unit component of u2 perpendicular to u1
     perp = (u2[0] - cos_theta * u1[0], u2[1] - cos_theta * u1[1], u2[2] - cos_theta * u1[2])
     e2 = (perp[0] / sin_theta, perp[1] / sin_theta, perp[2] / sin_theta)
 
@@ -169,18 +169,18 @@ def _rebuild_amide_hydrogens(
 
 
 def _carbonyl_oxygen(residue: Residue) -> Optional[Atom]:
-    """取残基的羰基氧原子（优先 O，找不到时用 OXT）。"""
+    """Get the residue's carbonyl oxygen (O first, OXT if O is missing)."""
     return residue.get("O") or residue.get("OXT")
 
 
 def _side_chain_charge(residue: Residue) -> float:
-    """侧链在 Kabsch-Sander 模型中的部分电荷修正（q1q2f）。
+    """Side-chain partial-charge correction in the Kabsch-Sander model (q1q2f).
 
-    规则（简化版）：
+    Rules (simplified):
 
-    - Asp / Glu 的羧基氧取 -0.5，His 咪唑氮取 -0.5（质子化形式 +1.0），
-      Lys / Arg 的氨基取 +1.0（去质子化中性）；
-    - 其余残基为 0。
+    - Asp / Glu carboxyl oxygens -0.5, His imidazole nitrogen -0.5 (protonated form +1.0),
+      Lys / Arg amino groups +1.0 (deprotonated neutral);
+    - all other residues 0.
     """
     name = residue.res_name
     if name in ("ASP", "GLU"):
@@ -198,20 +198,20 @@ def _hbond_energy(
     h_own_charge: float,
     o_owner_charge: float,
 ) -> float:
-    """Kabsch-Sander 氢键能量（kcal/mol）。
+    """Kabsch-Sander hydrogen-bond energy (kcal/mol).
 
     ``E = -27.888 * (1/r_ON + 1/r_CH) + 332.0 * (q1 * q2f / r_ON + q1f * q2 / r_CH)``
     ``+ 0.20 * q1f * q2f * (1/r_ON + 1/r_CH)``
 
-    其中 ``q1`` 是供体 N 上的部分电荷，``q2`` 是受体 C=O 碳上的部分电荷，
-    ``q1f`` / ``q2f`` 是其侧链诱导的等效电荷。
+    where ``q1`` is the partial charge on the donor N, ``q2`` the partial charge on the acceptor C=O carbon,
+    and ``q1f`` / ``q2f`` the effective charges induced by their side chains.
     """
     r_on = math.dist(h_pos, o_pos)
     if r_on < 1e-6:
         return 0.0
 
-    # 受体羰基碳的位置：沿 C=O 反方向偏移
-    # 用 r_CH 近似为 (r_ON + r_CO 近似值)，这里采用常见近似 r_CH = r_ON + 0.2
+    # Position of the acceptor carbonyl carbon: offset opposite to the C=O direction
+    # r_CH is approximated as (r_ON + approx. r_CO); the common approximation r_CH = r_ON + 0.2 is used here
     r_ch = r_on + 0.2
 
     q1 = 0.20 + h_own_charge
@@ -226,10 +226,10 @@ def _hbond_energy(
 
 
 def _build_backbone_records(chains) -> list[dict]:
-    """为每个链的每个标准残基建立骨架记录（含重建的酰胺氢）。
+    """Build backbone records for every standard residue of every chain (including the rebuilt amide hydrogen).
 
-    记录字段：``residue``、``pos``（链内序号）、``chain``、``n``、``ca``、
-    ``c``、``o``、``h``（重建或读取的酰胺氢）、``charge``（侧链电荷）。
+    Record fields: ``residue``, ``pos`` (position within the chain), ``chain``, ``n``, ``ca``,
+    ``c``, ``o``, ``h`` (rebuilt or read amide hydrogen), ``charge`` (side-chain charge).
     """
     records: list[dict] = []
     for chain in chains:
@@ -272,12 +272,12 @@ def _build_backbone_records(chains) -> list[dict]:
 
 
 def _hbond_matrix(records: list[dict]) -> list[list[float]]:
-    """计算所有 (供体 i, 受体 j) 对的氢键能量矩阵（kcal/mol）。
+    """Compute the hydrogen-bond energy matrix for all (donor i, acceptor j) pairs (kcal/mol).
 
-    链内残基按序列编号给出**链内位置**（``pos``），氢键方向遵循蛋白质的
-    右手螺旋拓扑：受体的 C=O 位于供体 N-H 的**上游**（即 ``pos_acceptor <
-    pos_donor``），这样 α-螺旋的 i → i+4 氢键才会被正确识别。
-    跨链的氢键不施加该限制。
+    Residues within a chain get a **position within the chain** (``pos``) from the sequence numbering; hydrogen-bond direction follows the protein's
+    right-handed helix topology: the acceptor C=O lies **upstream** of the donor N-H (i.e. ``pos_acceptor <
+    pos_donor``), so that α-helix i → i+4 hydrogen bonds are identified correctly.
+    No such restriction applies to hydrogen bonds between chains.
     """
     n = len(records)
     matrix = [[0.0] * n for _ in range(n)]
@@ -289,7 +289,7 @@ def _hbond_matrix(records: list[dict]) -> list[list[float]]:
                 continue
             same_chain = acceptor["residue"].chain_id == donor["residue"].chain_id
             if same_chain and acceptor["pos"] >= donor["pos"]:
-                # 同一链内，受体的羰基必须在供体之前（螺旋拓扑）
+                # Within a chain, the acceptor carbonyl must precede the donor (helix topology)
                 continue
             dist = math.dist(donor["h"], acceptor["o"])
             if dist > HBOND_MAX_DISTANCE:
@@ -302,7 +302,7 @@ def _hbond_matrix(records: list[dict]) -> list[list[float]]:
 
 
 def _phi_psi(record: dict, prev_record: Optional[dict], next_record: Optional[dict]):
-    """计算残基的 φ / ψ 二面角（度）。"""
+    """Compute the φ / ψ dihedrals of a residue (degrees)."""
     phi = None
     psi = None
     if prev_record is not None:
@@ -313,13 +313,13 @@ def _phi_psi(record: dict, prev_record: Optional[dict], next_record: Optional[di
 
 
 def classify_phi_psi(phi: Optional[float], psi: Optional[float]) -> str:
-    """按 φ/ψ 落在 Ramachandran 图的哪个区域给出结构倾向。
+    """Give the structural propensity from the Ramachandran region in which φ/ψ fall.
 
-    判据基于常见的经验分区：
+    Criteria follow common empirical regions:
 
-    - α 区：φ ∈ [-160, -20]，ψ ∈ [-120, 30]
-    - β 区：φ ∈ [-180, -20]，ψ ∈ (30, 180]
-    - 其余按 φ/ψ 的具体取值细分左/右螺旋、β 桥、αL 区与 coil
+    - α region: φ ∈ [-160, -20], ψ ∈ [-120, 30]
+    - β region: φ ∈ [-180, -20], ψ ∈ (30, 180]
+    - the rest is subdivided by φ/ψ into left/right helix, β-bridge, αL region and coil
     """
     if phi is None or psi is None:
         return "coil"
@@ -343,33 +343,33 @@ def assign_secondary_structure(
     min_hbond_energy: float = -0.5,
     use_hbond_pattern: bool = True,
 ) -> dict:
-    """内置简化 DSSP：按氢键模式与 φ/ψ 判定二级结构。
+    """Built-in simplified DSSP: assign secondary structure from hydrogen-bond patterns and φ/ψ.
 
-    算法流程：
+    Algorithm:
 
-    1. 抽取每条链的骨架 N / CA / C / O 坐标，并重建缺失的酰胺氢；
-    2. 计算全部 N-H···O=C 氢键的 Kabsch-Sander 能量；
-    3. **螺旋**：残基 i 与 i+4 形成氢键（能量 < 阈值）→ α 螺旋 ``H``；
-       i 与 i+3 → 3-10 螺旋 ``G``；i 与 i+5 → π 螺旋 ``I``；
-    4. **β-桥**：按 DSSP 定义，残基 i 与 j（|i-j| > 2）若形成氢键，
-       且 i+1（或 i-1）与 j（或 j+1）之一也形成氢键，则标记为 β-桥 ``B``；
-    5. **转角 / 弯折**：存在 i → i+2 的 n-turn（``T``）；
-       若 φ、ψ 的角度绝对值较大且二者同号则标记弯折 ``S``；
-    6. 其余按 φ/ψ 区域判定为 coil ``-``。
+    1. extract backbone N / CA / C / O coordinates for each chain and rebuild missing amide hydrogens;
+    2. compute the Kabsch-Sander energy of every N-H···O=C hydrogen bond;
+    3. **helix**: residues i and i+4 hydrogen-bonded (energy < threshold) → α-helix ``H``;
+       i and i+3 → 3-10 helix ``G``; i and i+5 → π-helix ``I``;
+    4. **β-bridge**: following DSSP, if residues i and j (|i-j| > 2) are hydrogen-bonded
+       and i+1 (or i-1) is also hydrogen-bonded to j (or j+1), mark a β-bridge ``B``;
+    5. **turn / bend**: an i → i+2 n-turn exists (``T``);
+       if φ and ψ both have large absolute values and the same sign, mark a bend ``S``;
+    6. the rest is assigned as coil ``-`` by φ/ψ region.
 
     Args:
-        structure: 已解析的结构。
-        min_hbond_energy: 判定氢键成立的最大能量（kcal/mol），负值越负要求越严。
-        use_hbond_pattern: 是否启用氢键模式判据；关闭后仅用 φ/ψ 区域判定。
+        structure: parsed structure.
+        min_hbond_energy: maximum energy (kcal/mol) for a hydrogen bond; the more negative, the stricter.
+        use_hbond_pattern: whether to use the hydrogen-bond pattern criteria; if off, only φ/ψ regions are used.
 
     Returns:
-        ``{"secondary_structure": [...], "statistics": {...}, "method": "builtin-dssp"}``，
-        每个残基记录含 chain / res_num / res_name / ss / ss_name / phi / psi / hbonds。
+        ``{"secondary_structure": [...], "statistics": {...}, "method": "builtin-dssp"}``;
+        each residue record has chain / res_num / res_name / ss / ss_name / phi / psi / hbonds.
     """
     records = _build_backbone_records(structure.model.chains)
     energy = _hbond_matrix(records)
 
-    # 记录每个残基收到的氢键（作为供体的能量最低者）与给出的氢键
+    # Record the hydrogen bonds each residue receives (lowest-energy as donor) and gives
     hbond_to: dict[int, float] = {}
     hbond_from: dict[int, float] = {}
     if use_hbond_pattern:
@@ -391,14 +391,14 @@ def assign_secondary_structure(
     if use_hbond_pattern:
         for _chain_id, indices in by_chain.items():
             for p, idx in enumerate(indices):
-                # n → n+4 : α 螺旋（供体在下游，受体在上游）
+                # n → n+4: α-helix (donor downstream, acceptor upstream)
                 if p + 4 < len(indices):
                     j = indices[p + 4]
                     if energy[j][idx] < min_hbond_energy:
                         assignments[idx] = "H"
                         assignments[j] = "H"
                         continue
-                # n → n+3 : 3-10 螺旋
+                # n → n+3: 3-10 helix
                 if p + 3 < len(indices):
                     j = indices[p + 3]
                     if energy[j][idx] < min_hbond_energy:
@@ -407,7 +407,7 @@ def assign_secondary_structure(
                         if assignments.get(j) != "H":
                             assignments[j] = "G"
                         continue
-                # n → n+5 : π 螺旋
+                # n → n+5: π-helix
                 if p + 5 < len(indices):
                     j = indices[p + 5]
                     if energy[j][idx] < min_hbond_energy:
@@ -416,7 +416,7 @@ def assign_secondary_structure(
                         if assignments.get(j) not in ("H", "G"):
                             assignments[j] = "I"
 
-        # β-桥（DSSP 定义：至少一个桥，且不是螺旋残基）
+        # β-bridge (DSSP definition: at least one bridge, and not a helix residue)
         for _chain_id, indices in by_chain.items():
             for p, idx in enumerate(indices):
                 if assignments.get(idx) in HELIX_CODES:
@@ -430,7 +430,7 @@ def assign_secondary_structure(
                     antiparallel_bridge = energy[j][idx] < min_hbond_energy
                     if not (parallel_bridge or antiparallel_bridge):
                         continue
-                    # 平行桥要求 i+1→j+1；反平行桥要求 j→i-1
+                    # A parallel bridge requires i+1→j+1; an antiparallel bridge requires j→i-1
                     if parallel_bridge:
                         ok = (
                             p + 1 < len(indices)
@@ -447,7 +447,7 @@ def assign_secondary_structure(
                         assignments[j] = "B"
                         break
 
-    # 计算 φ/ψ、转角与弯折
+    # Compute φ/ψ, turns and bends
     secondary: list[dict] = []
     for chain_id, indices in by_chain.items():
         for p, idx in enumerate(indices):
@@ -459,18 +459,18 @@ def assign_secondary_structure(
 
             code = assignments.get(idx, "")
             if code == "":
-                # 未被氢键模式覆盖：按 DSSP 的优先级判定
-                # 螺旋 > 折叠股 > 转角 > 弯折 > 无规卷曲
+                # Not covered by the hydrogen-bond pattern: assign by DSSP priority
+                # helix > strand > turn > bend > coil
                 region = classify_phi_psi(phi, psi)
                 turn = False
                 if p + 2 < len(indices):
                     j = indices[p + 2]
-                    # n-turn：供体 i 与受体 i+2 形成氢键
+                    # n-turn: donor i hydrogen-bonded to acceptor i+2
                     if energy[j][idx] < min_hbond_energy:
                         turn = True
 
                 if region == "beta":
-                    # 伸展区域优先判为折叠股（β-折叠股的 φ<0、ψ>90）
+                    # Extended regions are assigned as strand first (β-strand φ<0, ψ>90)
                     code = "E"
                 elif region == "alpha":
                     code = "H"
@@ -506,7 +506,7 @@ def assign_secondary_structure(
 
 
 def _statistics(secondary: list[dict]) -> dict:
-    """统计二级结构分布。"""
+    """Summarise the secondary-structure distribution."""
     total = len(secondary)
     helix = sum(1 for s in secondary if s["ss"] in HELIX_CODES)
     sheet = sum(1 for s in secondary if s["ss"] in SHEET_CODES)
@@ -531,16 +531,16 @@ def run_external_dssp(
     executable: Optional[str] = None,
     timeout: int = 120,
 ) -> Optional[dict]:
-    """调用外部 DSSP 程序并解析输出。
+    """Run the external DSSP program and parse its output.
 
     Args:
-        pdb_path: PDB 文件路径。
-        executable: DSSP 可执行文件路径，None 时自动在 PATH 中查找。
-        timeout: 子进程超时秒数。
+        pdb_path: path to the PDB file.
+        executable: path to the DSSP executable; if None, it is searched for on PATH.
+        timeout: subprocess timeout in seconds.
 
     Returns:
-        与 :func:`assign_secondary_structure` 相同结构的字典；
-        程序不可用或执行失败时返回 None。
+        A dictionary with the same structure as :func:`assign_secondary_structure`;
+        None if the program is unavailable or fails.
     """
     exe = executable or find_dssp_executable()
     if not exe:
@@ -554,7 +554,7 @@ def run_external_dssp(
         except (subprocess.TimeoutExpired, OSError):
             return None
         if proc.returncode != 0 or not out_path.exists():
-            # 老版本 mkdssp 走 stdout
+            # Older mkdssp versions write to stdout
             if proc.stdout:
                 return _parse_dssp_text(proc.stdout, Path(pdb_path).stem)
             return None
@@ -563,10 +563,10 @@ def run_external_dssp(
 
 
 def _parse_dssp_text(text: str, structure_id: str) -> Optional[dict]:
-    """解析传统 DSSP 文本格式。
+    """Parse the classic DSSP text format.
 
-    关键列：残基号 ``[5:10]``、链标识 ``[11]``、氨基酸 ``[13]``、
-    二级结构码 ``[16]``。
+    Key columns: residue number ``[5:10]``, chain identifier ``[11]``, amino acid ``[13]``,
+    secondary-structure code ``[16]``.
     """
     secondary: list[dict] = []
     started = False
@@ -609,20 +609,20 @@ def _parse_dssp_text(text: str, structure_id: str) -> Optional[dict]:
 
 
 def _main(argv: Optional[list[str]] = None) -> int:
-    """命令行入口：对单个 PDB 打印二级结构判定结果。"""
+    """Command-line entry point: print the secondary-structure assignment for one PDB file."""
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="secondary_structure", description="二级结构判定（命令行自检工具）"
+        prog="secondary_structure", description="Secondary-structure assignment (command-line self-check)"
     )
-    parser.add_argument("input", help="PDB 文件路径")
+    parser.add_argument("input", help="path to a PDB file")
     parser.add_argument(
         "--method",
         choices=("auto", "external", "builtin"),
         default="builtin",
-        help="二级结构计算方式（默认 builtin）",
+        help="secondary-structure method (default builtin)",
     )
-    parser.add_argument("--hbond-energy", type=float, default=-0.5, help="氢键能量阈值")
+    parser.add_argument("--hbond-energy", type=float, default=-0.5, help="hydrogen-bond energy threshold")
     args = parser.parse_args(argv)
 
     from pdb_parser import parse_pdb_file
@@ -631,14 +631,14 @@ def _main(argv: Optional[list[str]] = None) -> int:
     if args.method == "external":
         result = run_external_dssp(args.input)
         if result is None:
-            logger.error("外部 DSSP 不可用或执行失败")
+            logger.error("External DSSP unavailable or failed")
             return 1
     else:
         result = assign_secondary_structure(
             structure, min_hbond_energy=args.hbond_energy, use_hbond_pattern=True
         )
 
-    logger.info("方法: %s", result["method"])
+    logger.info("Method: %s", result["method"])
     for key, value in result["statistics"].items():
         logger.info("%s: %s", key, value)
     for item in result["secondary_structure"]:

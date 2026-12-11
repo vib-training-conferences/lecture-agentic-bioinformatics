@@ -3,7 +3,8 @@
 # against skills.lock.json.
 #
 #   bash scripts/vendor_skills.sh          # verify only (default, no changes)
-#   bash scripts/vendor_skills.sh --update # re-copy from the pinned commit, then verify
+#   bash scripts/vendor_skills.sh --update # re-copy from the pinned commit, apply
+#                                          # patches/*.patch (English translation), verify
 #
 # The skills are vendored (committed) rather than installed at session time, so
 # that all participants run byte-identical code, even without network access.
@@ -21,9 +22,22 @@ if [[ "${1:-}" == "--update" ]]; then
   git -C "$TMP" remote add origin "$UPSTREAM_URL"
   git -C "$TMP" fetch -q --depth 1 origin "$UPSTREAM_COMMIT"
   git -C "$TMP" checkout -q FETCH_HEAD
+  # Stage the upstream skills in the repository layout, then apply our local
+  # patches (the English translation) before copying them into place.
+  STAGE="$TMP/stage"
+  mkdir -p "$STAGE/.github/skills"
+  for s in protein-structure protein-interactions pymol-structure-visualization; do
+    cp -r "$TMP/skills/$s" "$STAGE/.github/skills/$s"
+  done
+  git -C "$STAGE" init -q
+  for p in "$REPO_ROOT"/patches/*.patch; do
+    [[ -e "$p" ]] || continue
+    git -C "$STAGE" apply --whitespace=nowarn "$p"
+    echo "Applied $(basename "$p")"
+  done
   for s in protein-structure protein-interactions pymol-structure-visualization; do
     rm -rf "$REPO_ROOT/.github/skills/$s"
-    cp -r "$TMP/skills/$s" "$REPO_ROOT/.github/skills/$s"
+    cp -r "$STAGE/.github/skills/$s" "$REPO_ROOT/.github/skills/$s"
   done
   rm -rf "$REPO_ROOT/packages/bioagent_core"
   cp -r "$TMP/packages/bioagent_core" "$REPO_ROOT/packages/bioagent_core"
