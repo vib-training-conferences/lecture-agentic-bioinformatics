@@ -19,8 +19,6 @@ python .github/skills/protein-structure/scripts/analyze_structure.py \
     --input data/pdb/1BRS.pdb --output results/ex01/ --dssp-method builtin
 ```
 
-Note: the skill's log messages are in Chinese. Ask Copilot to translate them if needed.
-
 ## 2. Read the result yourself (5 min)
 
 Open `results/ex01/structure_analysis.json` and write down:

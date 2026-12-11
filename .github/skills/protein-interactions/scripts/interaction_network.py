@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""相互作用网络图生成（Mermaid）与 PyMOL 标注脚本生成。
+"""Interaction network graphs (Mermaid) and PyMOL annotation scripts.
 
-- :func:`build_mermaid` —— 生成 Mermaid flowchart 描述的残基相互作用网络；
-- :func:`build_pymol_script` —— 生成可直接在 PyMOL 中 ``run`` 的标注脚本，
-  用棒状表示相互作用残基、用虚线表示相互作用连线并加标签；
-- :func:`residue_statistics` —— 残基级统计（每个残基参与多少种相互作用）。
+- :func:`build_mermaid` — build a residue interaction network as a Mermaid flowchart;
+- :func:`build_pymol_script` — build an annotation script that can be ``run`` directly in PyMOL,
+  showing interacting residues as sticks and interactions as labelled dashed lines;
+- :func:`residue_statistics` — residue-level statistics (how many interactions each residue takes part in).
 
 Usage:
     from interaction_network import build_mermaid, build_pymol_script
@@ -36,7 +36,7 @@ __all__ = [
     "INTERACTION_STYLES",
 ]
 
-# Mermaid 边线颜色
+# Mermaid edge colours
 INTERACTION_COLORS = {
     "salt_bridges": "#E74C3C",
     "hydrophobic_interactions": "#F39C12",
@@ -48,7 +48,7 @@ INTERACTION_COLORS = {
     "metal_complexes": "#27AE60",
 }
 
-# PyMOL 连线样式
+# PyMOL line styles
 INTERACTION_STYLES = {
     "hydrogen_bonds": ("blue", 2.5, 0.7),
     "salt_bridges": ("yellow", 2.5, 0.8),
@@ -64,9 +64,9 @@ _SAFE = re.compile(r"[^0-9A-Za-z_]")
 
 
 def _residue_key(record_part: dict) -> str:
-    """把残基信息拼成 ``CHAIN:RESNAME+NUM`` 形式的稳定键。
+    """Build a stable key of the form ``CHAIN:RESNAME+NUM`` from residue information.
 
-    配体残基（无链标识）统一用 ``LIG`` 作为链标识，便于在网络图中分组。
+    Ligand residues (no chain identifier) use ``LIG`` as chain identifier, so they group together in the network.
     """
     chain = record_part.get("reschain") or record_part.get("chain") or ""
     resname = record_part.get("restype") or record_part.get("resname") or "UNK"
@@ -77,7 +77,7 @@ def _residue_key(record_part: dict) -> str:
 
 
 def _display(key: str) -> str:
-    """把残基键转成人类可读标签（``TYR102``）。"""
+    """Turn a residue key into a human-readable label (``TYR102``)."""
     body = key.split(":", 1)[-1]
     if "+" in body:
         resname, _, resnr = body.partition("+")
@@ -86,12 +86,12 @@ def _display(key: str) -> str:
 
 
 def _node_id(prefix: str, key: str) -> str:
-    """生成 Mermaid / PyMOL 中合法的节点标识符。"""
+    """Build a node identifier that is valid in Mermaid / PyMOL."""
     return f"{prefix}_{_SAFE.sub('_', key)}"
 
 
 def _iter_residue_pairs(records: Iterable[dict]):
-    """遍历记录，产出 (受体键, 供体键, 类型)。"""
+    """Iterate over records, yielding (receptor key, donor key, type)."""
     for record in records:
         receptor = _residue_key(record.get("receptor") or {})
         ligand = _residue_key(record.get("ligand") or {})
@@ -101,17 +101,17 @@ def _iter_residue_pairs(records: Iterable[dict]):
 
 
 def build_mermaid(records: Sequence[dict], title: str = "Residue Interaction Network") -> str:
-    """生成 Mermaid 网络图。
+    """Build a Mermaid network graph.
 
-    节点按链分组放在两个 ``subgraph`` 中（受体链 / 配体链），
-    边按相互作用类型着色并带文字标签。
+    Nodes are grouped by chain into two ``subgraph`` blocks (receptor chain / ligand chain);
+    edges are coloured by interaction type and labelled.
 
     Args:
-        records: PLIP 解析出的相互作用记录列表。
-        title: 图标题（写进图前的一行注释）。
+        records: interaction records parsed from PLIP.
+        title: graph title (written as a comment line before the graph).
 
     Returns:
-        Mermaid markdown 文本（含 ```` ```mermaid ```` 围栏）。
+        Mermaid markdown text (with a ```` ```mermaid ```` fence).
     """
     receptor_nodes: set[str] = set()
     ligand_nodes: set[str] = set()
@@ -147,7 +147,7 @@ def build_mermaid(records: Sequence[dict], title: str = "Residue Interaction Net
     lines.append("    end")
     lines.append("")
 
-    # 先写所有边，再统一用 linkStyle <index> 上色（Mermaid 的 linkStyle 按边序号索引）
+    # Write all edges first, then colour them with linkStyle <index> (Mermaid indexes linkStyle by edge order)
     for receptor, ligand, itype in edges:
         label = itype.replace("_", " ").title()
         lines.append(
@@ -168,25 +168,25 @@ def build_pymol_script(
     structure: str = "model.pdb",
     output_image: str = "interaction_network.png",
 ) -> str:
-    """生成 PyMOL 标注脚本。
+    """Build a PyMOL annotation script.
 
-    脚本会：
+    The script:
 
-    1. 载入结构并以 cartoon 显示；
-    2. 把参与相互作用的残基显示为棒状并按类型着色；
-    3. 在残基之间画虚线表示相互作用；
-    4. 渲染输出图片。
+    1. loads the structure and shows it as cartoon;
+    2. shows interacting residues as sticks, coloured by type;
+    3. draws dashed lines between residues to show interactions;
+    4. renders an output image.
 
     Args:
-        records: 相互作用记录。
-        structure: 结构文件路径（会被 ``load`` 进 PyMOL）。
-        output_image: 输出图片路径。
+        records: interaction records.
+        structure: path of the structure file (``load``-ed into PyMOL).
+        output_image: path of the output image.
 
     Returns:
-        PyMOL 脚本文本（可 ``run`` 执行）。
+        PyMOL script text (can be executed with ``run``).
     """
     lines: list[str] = []
-    lines.append("# PyMOL 相互作用标注脚本（由 protein-interactions 技能生成）")
+    lines.append("# PyMOL interaction annotation script (generated by the protein-interactions skill)")
     lines.append(f"load {structure}, model")
     lines.append("hide everything, model")
     lines.append("show cartoon, model")
@@ -198,7 +198,7 @@ def build_pymol_script(
     lines.append("bg_color white")
     lines.append("")
 
-    # 收集需要标注的残基
+    # Collect residues to annotate
     residue_selections: list[tuple[str, str, str]] = []
     for receptor, ligand, itype in _iter_residue_pairs(records):
         for key in (receptor, ligand):
@@ -212,7 +212,7 @@ def build_pymol_script(
         seen.add(key)
         unique.append((key, itype))
 
-    lines.append("# --- 相互作用残基（棒状表示）---")
+    lines.append("# --- Interacting residues (sticks) ---")
     for key, itype in unique:
         chain = key.split(":", 1)[0]
         body = key.split(":", 1)[-1]
@@ -227,7 +227,7 @@ def build_pymol_script(
         lines.append(f'label {sel}, "{resname}{resnr}"')
     lines.append("")
 
-    lines.append("# --- 相互作用连线 ---")
+    lines.append("# --- Interaction lines ---")
     edge_index = 0
     for receptor, ligand, itype in _iter_residue_pairs(records):
         edge_index += 1
@@ -248,19 +248,19 @@ def build_pymol_script(
         lines.append(f"hide labels, edge{edge_index}")
     lines.append("")
 
-    lines.append("# --- 渲染 ---")
+    lines.append("# --- Rendering ---")
     lines.append(f"png {output_image}, width=2400, height=1800, dpi=300, ray=1")
-    lines.append("print('相互作用网络图已保存: %s' % 'residual_interaction_network.png')")
+    lines.append("print('Interaction network image saved: %s' % 'residual_interaction_network.png')")
     return "\n".join(lines) + "\n"
 
 
 def residue_statistics(records: Sequence[dict]) -> dict:
-    """统计残基级的相互作用参与情况。
+    """Residue-level interaction participation statistics.
 
     Returns:
-        ``{"receptor": [...], "ligand": [...], "interaction_types": {...}}``，
-        其中 receptor/ligand 是按参与次数降序排列的
-        ``[{"key", "label", "count", "types"}]`` 列表。
+        ``{"receptor": [...], "ligand": [...], "interaction_types": {...}}``,
+        where receptor/ligand are lists of ``[{"key", "label", "count", "types"}]``
+        sorted by participation count, highest first.
     """
     receptor_counts: dict[str, dict] = {}
     ligand_counts: dict[str, dict] = {}
@@ -299,33 +299,33 @@ def residue_statistics(records: Sequence[dict]) -> dict:
 
 
 def _main(argv: Optional[list[str]] = None) -> int:
-    """命令行入口：解析 PLIP 报告并输出网络图。"""
+    """Command-line entry point: parse a PLIP report and write the network graph."""
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="interaction_network", description="相互作用网络图生成（命令行自检工具）"
+        prog="interaction_network", description="Interaction network graph generation (command-line self-check)"
     )
-    parser.add_argument("input", help="PLIP report.xml 路径")
-    parser.add_argument("--mermaid", metavar="PATH", help="写出 Mermaid 图")
-    parser.add_argument("--pymol", metavar="PATH", help="写出 PyMOL 脚本")
+    parser.add_argument("input", help="path to PLIP report.xml")
+    parser.add_argument("--mermaid", metavar="PATH", help="write the Mermaid graph")
+    parser.add_argument("--pymol", metavar="PATH", help="write the PyMOL script")
     args = parser.parse_args(argv)
 
     report = parse_plip_xml(args.input)
     records = report["interactions"]
 
     stats = residue_statistics(records)
-    logger.info("总相互作用: %d", report["summary"]["total"])
+    logger.info("Total interactions: %d", report["summary"]["total"])
     for key, value in stats["interaction_types"].items():
         logger.info("  %-26s %d", key, value)
 
     if args.mermaid:
         Path(args.mermaid).write_text(build_mermaid(records), encoding="utf-8")
-        logger.info("已写出 %s", args.mermaid)
+        logger.info("Wrote %s", args.mermaid)
     if args.pymol:
         Path(args.pymol).write_text(
             build_pymol_script(records, structure=report["source"]), encoding="utf-8"
         )
-        logger.info("已写出 %s", args.pymol)
+        logger.info("Wrote %s", args.pymol)
     return 0
 
 

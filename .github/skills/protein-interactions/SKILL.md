@@ -1,6 +1,6 @@
 ---
 name: protein-interactions
-description: "Use when interaction detection, hotspot ranking, PLIP report parsing, interaction network visualisation or AlphaFold confidence analysis is requested. Parses PLIP XML reports and AlphaFold packages with a standard-library XML parser; extracts residue-level salt bridges, hydrogen bonds, hydrophobic, pi-stacking, water bridges, halogen bonds and metal complexes, ranks hotspot residues, and emits Mermaid graphs plus PyMOL scripts. 用于相互作用解析与热点鉴定。"
+description: "Use when interaction detection, hotspot ranking, PLIP report parsing, interaction network visualisation or AlphaFold confidence analysis is requested. Parses PLIP XML reports and AlphaFold packages with a standard-library XML parser; extracts residue-level salt bridges, hydrogen bonds, hydrophobic, pi-stacking, water bridges, halogen bonds and metal complexes, ranks hotspot residues, and emits Mermaid graphs plus PyMOL scripts."
 license: MIT
 compatibility: Python 3.9+; optional PLIP, MDAnalysis, requests
 metadata:

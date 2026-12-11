@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""批量结构分析：遍历目录中的 PDB 文件并汇总统计。
+"""Batch structure analysis: walk the PDB files in a directory and summarise statistics.
 
-与 :mod:`analyze_structure` 的单文件分析共用同一套算法（纯 Python PDB 解析 +
-内置简化 DSSP），本脚本额外提供：
+Uses the same algorithms as the single-file analysis in :mod:`analyze_structure` (pure-Python PDB parsing +
+built-in simplified DSSP); this script additionally provides:
 
-- 递归扫描目录、并发处理（线程池，IO 与纯计算混合场景下有效）
-- 长度分布 / 链数分布 / Rg 分布等直方图统计
-- 汇总 CSV 与 JSON 报告
+- recursive directory scanning and concurrent processing (thread pool; effective for mixed I/O and pure computation)
+- histogram statistics of length, chain count and Rg distributions
+- summary CSV and JSON reports
 
-用法示例::
+Examples::
 
     python batch_analyze.py --input ./pdb_data --output ./results --workers 4
     python batch_analyze.py --input ./pdb_data --output ./results --min-residues 50
@@ -37,30 +37,30 @@ SKILL_NAME = "protein-structure"
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """构造命令行解析器。"""
+    """Build the command-line parser."""
     parser = cli_parser(
         prog=f"{SKILL_NAME}-batch",
-        description="批量 PDB 结构分析：并行处理目录并输出汇总统计",
+        description="Batch PDB structure analysis: process a directory in parallel and write summary statistics",
         skill=SKILL_NAME,
     )
-    parser.add_argument("--input", required=True, metavar="DIR", help="包含 PDB 文件的目录")
-    parser.add_argument("--output", metavar="DIR", help="输出目录（默认取配置中的 results/）")
-    parser.add_argument("--pattern", default="*.pdb", help="文件匹配模式（默认 *.pdb）")
-    parser.add_argument("--recursive", action="store_true", help="递归扫描子目录")
-    parser.add_argument("--workers", type=int, default=4, help="并发线程数（默认 4）")
-    parser.add_argument("--max-files", type=int, default=0, help="最多处理的文件数（0 = 不限）")
-    parser.add_argument("--min-residues", type=int, default=0, help="跳过残基数低于此值的结构")
+    parser.add_argument("--input", required=True, metavar="DIR", help="directory containing PDB files")
+    parser.add_argument("--output", metavar="DIR", help="output directory (default: results/ from the configuration)")
+    parser.add_argument("--pattern", default="*.pdb", help="file glob pattern (default *.pdb)")
+    parser.add_argument("--recursive", action="store_true", help="scan subdirectories recursively")
+    parser.add_argument("--workers", type=int, default=4, help="number of worker threads (default 4)")
+    parser.add_argument("--max-files", type=int, default=0, help="maximum number of files to process (0 = unlimited)")
+    parser.add_argument("--min-residues", type=int, default=0, help="skip structures with fewer residues than this")
     parser.add_argument("--dssp-method", choices=("auto", "external", "builtin"), default="auto")
-    parser.add_argument("--dssp-executable", metavar="PATH", help="DSSP 可执行文件路径")
-    parser.add_argument("--hbond-energy", type=float, default=-0.5, help="内置 DSSP 氢键能量阈值")
-    parser.add_argument("--query-uniprot", action="store_true", help="联网查询 UniProt 元数据")
+    parser.add_argument("--dssp-executable", metavar="PATH", help="path to the DSSP executable")
+    parser.add_argument("--hbond-energy", type=float, default=-0.5, help="hydrogen-bond energy threshold for the built-in DSSP")
+    parser.add_argument("--query-uniprot", action="store_true", help="query UniProt metadata over the network")
     return parser
 
 
 def _collect_files(input_dir: Path, pattern: str, recursive: bool) -> list[Path]:
-    """收集 PDB 文件。"""
+    """Collect PDB files."""
     if not input_dir.is_dir():
-        raise SkillError(f"输入目录不存在: {input_dir}")
+        raise SkillError(f"input directory does not exist: {input_dir}")
     if recursive:
         files = sorted(input_dir.rglob(pattern))
     else:
@@ -69,7 +69,7 @@ def _collect_files(input_dir: Path, pattern: str, recursive: bool) -> list[Path]
 
 
 def _length_bucket(length: int) -> str:
-    """把残基数分桶。"""
+    """Bin residue counts."""
     if length < 100:
         return "<100"
     if length < 200:
@@ -82,7 +82,7 @@ def _length_bucket(length: int) -> str:
 
 
 def _summarize(results: list[dict]) -> dict:
-    """对批量结果做汇总统计。"""
+    """Summarise the batch results."""
     total_residues = sum(r["structure"]["n_residues"] for r in results)
     total_atoms = sum(r["structure"]["n_atoms"] for r in results)
     n = len(results)
@@ -119,7 +119,7 @@ def _summarize(results: list[dict]) -> dict:
 
 
 def main(args: argparse.Namespace) -> int:
-    """入口主函数。"""
+    """Main entry point."""
     input_dir = Path(args.input).expanduser()
     if not input_dir.is_absolute():
         input_dir = Path.cwd() / input_dir
@@ -133,8 +133,8 @@ def main(args: argparse.Namespace) -> int:
     if args.max_files and args.max_files > 0:
         files = files[: args.max_files]
     if not files:
-        raise SkillError(f"在 {input_dir} 下没有匹配 {args.pattern} 的文件")
-    LOGGER.info("共发现 %d 个文件，%d 个线程", len(files), max(1, args.workers))
+        raise SkillError(f"no files matching {args.pattern} under {input_dir}")
+    LOGGER.info("Found %d file(s), %d thread(s)", len(files), max(1, args.workers))
 
     results: list[dict] = []
     failures: list[tuple[str, str]] = []
@@ -165,7 +165,7 @@ def main(args: argparse.Namespace) -> int:
             results.append(result)
 
     if not results:
-        raise SkillError("没有成功分析任何结构")
+        raise SkillError("no structure was analysed successfully")
 
     summary = _summarize(results)
     summary["generated_at"] = datetime.now().isoformat(timespec="seconds")
@@ -176,7 +176,7 @@ def main(args: argparse.Namespace) -> int:
         json.dumps({"summary": summary, "structures": results}, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
-    LOGGER.info("已写出 %s", json_path)
+    LOGGER.info("Wrote %s", json_path)
 
     rows = []
     for item in results:
@@ -201,17 +201,17 @@ def main(args: argparse.Namespace) -> int:
         )
     csv_path = config_dir / "batch_results.csv"
     write_csv(rows, csv_path)
-    LOGGER.info("已写出 %s", csv_path)
+    LOGGER.info("Wrote %s", csv_path)
 
     LOGGER.info(
-        "完成：%d 个结构，平均残基数 %.1f，平均 Rg %.2f Å，螺旋 %.1f%%",
+        "Done: %d structure(s), mean residues %.1f, mean Rg %.2f Å, helix %.1f%%",
         summary["n_structures"],
         summary["avg_residues"],
         summary["avg_rg"],
         summary["helix_pct"],
     )
     if failures:
-        LOGGER.warning("失败 %d 个文件", len(failures))
+        LOGGER.warning("%d file(s) failed", len(failures))
     return 0
 
 

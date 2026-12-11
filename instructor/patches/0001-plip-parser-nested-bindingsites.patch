@@ -1,0 +1,51 @@
+--- a/.github/skills/protein-interactions/scripts/plip_parser.py
++++ b/.github/skills/protein-interactions/scripts/plip_parser.py
+@@ -190,7 +190,14 @@
+         "type_label": INTERACTION_LABELS.get(tag, tag),
+         "receptor": receptor,
+         "ligand": ligand,
+-        "distance": text_of("distance"),
++        # PLIP 3.x writes type-specific distance tags (dist, dist_d-a, centdist, ...)
++        "distance": (
++            text_of("distance")
++            or text_of("dist")
++            or text_of("dist_d-a")
++            or text_of("centdist")
++            or text_of("dist_a-w")
++        ),
+         "angle": text_of("angle"),
+         "extra": {},
+     }
+@@ -267,13 +274,12 @@
+ 
+     records: list[dict] = []
+ 
+-    # Look for the <interactions> container first; newer reports always have it
+-    container = root.find("interactions")
+-    if container is None:
+-        container = root
++    # PLIP 3.x nests one <interactions> block inside every
++    # <report>/<bindingsite>; collect all of them, not only a top-level one.
++    containers = root.findall(".//interactions") or [root]
+ 
+     fmt = "new"
+-    for tag in PLIP_INTERACTION_TYPES:
++    for container, tag in ((c, t) for c in containers for t in PLIP_INTERACTION_TYPES):
+         group = container.find(tag)
+         if group is None:
+             continue
+@@ -281,7 +287,13 @@
+         items = group.findall(item_tag) if item_tag else []
+         if items:
+             for element in items:
+-                records.append(_new_item_to_record(tag, element))
++                # Attribute style carries an "onf" label; PLIP 3.x item
++                # elements instead hold <resnr>/<restype>/... children.
++                if "onf" in element.attrib:
++                    records.append(_new_item_to_record(tag, element))
++                else:
++                    records.append(_legacy_item_to_record(tag, element))
++                    fmt = "legacy"
+         else:
+             # Older format: direct children have no common tag name, so decide by content
+             for element in group:

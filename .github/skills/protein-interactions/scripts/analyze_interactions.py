@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""蛋白质相互作用分析入口。
+"""Entry point for protein interaction analysis.
 
-流程：
+Workflow:
 
-1. **可选** —— 从 AlphaFold DB 的 zip 包中按置信度选出最佳模型
-   （:mod:`alphafold_models`，支持 pTM / ipTM / 平均 pLDDT 排序）；
-2. **可选** —— 调用 PLIP 计算蛋白-配体相互作用（需要安装 ``plip``）；
-3. **解析** —— 用纯标准库 ``xml.etree`` 解析 PLIP 的 ``report.xml``，
-   抽取 site / pocket / ligand / residue 级的相互作用记录
-   （:mod:`plip_parser`）；
-4. **统计** —— 按类型、按残基汇总相互作用分布；
-5. **可视化** —— 生成 Mermaid 残基相互作用网络图与 PyMOL 标注脚本
-   （:mod:`interaction_network`）。
+1. **Optional** — choose the best model from an AlphaFold DB zip package by confidence
+   (:mod:`alphafold_models`, ranks by pTM / ipTM / mean pLDDT);
+2. **Optional** — run PLIP to compute protein-ligand interactions (requires ``plip``);
+3. **Parse** — parse PLIP's ``report.xml`` with the pure standard-library ``xml.etree``,
+   extracting interaction records at site / pocket / ligand / residue level
+   (:mod:`plip_parser`);
+4. **Summarise** — aggregate the interaction distribution by type and by residue;
+5. **Visualise** — build a Mermaid residue interaction network and a PyMOL annotation script
+   (:mod:`interaction_network`).
 
-用法示例::
+Examples::
 
-    # 解析已有的 PLIP 报告
+    # Parse an existing PLIP report
     python analyze_interactions.py --input report.xml --output results/
 
-    # 从 AlphaFold zip 选最佳模型并运行 PLIP
+    # Choose the best model from an AlphaFold zip and run PLIP
     python analyze_interactions.py --input AF-P69905-F1.zip --output results/ --run-plip
 
-    # 只做统计与出图
+    # Statistics and figures only
     python analyze_interactions.py --input report.xml --output results/ \
         --format both --make-mermaid --make-pymol
 """
@@ -59,43 +59,43 @@ SKILL_NAME = "protein-interactions"
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """构造命令行解析器。"""
+    """Build the command-line parser."""
     parser = cli_parser(
         prog=SKILL_NAME,
-        description="蛋白质相互作用分析：AlphaFold 模型选择、PLIP 报告解析与网络图生成",
+        description="Protein interaction analysis: AlphaFold model selection, PLIP report parsing and network graphs",
         skill=SKILL_NAME,
     )
     parser.add_argument(
         "--input",
         required=True,
         metavar="PATH",
-        help="PLIP report.xml、AlphaFold zip 包，或包含 report.xml 的目录",
+        help="PLIP report.xml, an AlphaFold zip package, or a directory containing report.xml",
     )
-    parser.add_argument("--output", metavar="DIR", help="输出目录（默认取配置中的 results/）")
+    parser.add_argument("--output", metavar="DIR", help="output directory (default: results/ from the configuration)")
     parser.add_argument(
         "--run-plip",
         action="store_true",
-        help="对输入的结构文件运行 PLIP（需要已安装 plip 可执行程序）",
+        help="run PLIP on the input structure file (requires the plip executable)",
     )
-    parser.add_argument("--plip-structure", metavar="PATH", help="要运行 PLIP 的结构文件（PDB）")
-    parser.add_argument("--plip-executable", metavar="PATH", help="PLIP 可执行文件路径")
-    parser.add_argument("--plip-timeout", type=int, default=600, help="PLIP 超时秒数（默认 600）")
+    parser.add_argument("--plip-structure", metavar="PATH", help="structure file (PDB) to run PLIP on")
+    parser.add_argument("--plip-executable", metavar="PATH", help="path to the PLIP executable")
+    parser.add_argument("--plip-timeout", type=int, default=600, help="PLIP timeout in seconds (default 600)")
     parser.add_argument(
-        "--make-mermaid", action="store_true", help="生成 Mermaid 相互作用网络图"
+        "--make-mermaid", action="store_true", help="generate the Mermaid interaction network graph"
     )
-    parser.add_argument("--make-pymol", action="store_true", help="生成 PyMOL 标注脚本")
+    parser.add_argument("--make-pymol", action="store_true", help="generate the PyMOL annotation script")
     parser.add_argument(
         "--format",
         choices=("json", "csv", "both"),
         default="both",
-        help="输出格式（默认 both）",
+        help="output format (default both)",
     )
-    parser.add_argument("--top-residues", type=int, default=10, help="展示的热门残基数量")
+    parser.add_argument("--top-residues", type=int, default=10, help="number of hotspot residues to show")
     return parser
 
 
 def _resolve_output_dir(output: Optional[str]) -> Path:
-    """解析输出目录。"""
+    """Resolve the output directory."""
     from bioagent_core import get_config
 
     config = get_config()
@@ -110,23 +110,23 @@ def _resolve_output_dir(output: Optional[str]) -> Path:
 
 
 def _find_plip_executable(explicit: Optional[str] = None) -> Optional[str]:
-    """查找 PLIP 可执行文件。"""
+    """Find the PLIP executable."""
     if explicit:
         return explicit if Path(explicit).exists() else None
     return shutil.which("plip")
 
 
 def _run_plip(structure: Path, output_dir: Path, timeout: int = 600) -> Path:
-    """调用 PLIP 分析结构，返回 report.xml 路径。
+    """Run PLIP on a structure and return the path to report.xml.
 
     Raises:
-        SkillError: PLIP 不可用或执行失败。
+        SkillError: PLIP is unavailable or fails.
     """
     executable = _find_plip_executable()
     if not executable:
         raise SkillError(
-            "未找到 plip 可执行文件。请先 `pip install plip` 或 `conda install -c conda-forge plip`，"
-            "或直接提供已生成的 report.xml。"
+            "plip executable not found. Run `pip install plip` or `conda install -c conda-forge plip` first, "
+            "or provide an existing report.xml."
         )
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -143,42 +143,42 @@ def _run_plip(structure: Path, output_dir: Path, timeout: int = 600) -> Path:
         "-o",
         str(output_dir),
     ]
-    LOGGER.info("运行 PLIP: %s", " ".join(cmd))
+    LOGGER.info("Running PLIP: %s", " ".join(cmd))
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
-        raise SkillError(f"PLIP 执行超时（{timeout}s）") from exc
+        raise SkillError(f"PLIP timed out ({timeout}s)") from exc
     except OSError as exc:
-        raise SkillError(f"PLIP 执行失败: {exc}") from exc
+        raise SkillError(f"PLIP failed: {exc}") from exc
 
     if proc.returncode != 0:
-        raise SkillError(f"PLIP 返回非零退出码 {proc.returncode}: {proc.stderr[:500]}")
+        raise SkillError(f"PLIP returned non-zero exit code {proc.returncode}: {proc.stderr[:500]}")
 
     report = output_dir / "report.xml"
     if not report.exists():
         candidates = sorted(output_dir.rglob("report.xml"))
         if not candidates:
-            raise SkillError("PLIP 未生成 report.xml")
+            raise SkillError("PLIP did not produce report.xml")
         report = candidates[0]
     return report
 
 
 def _collect_reports(input_path: Path) -> list[Path]:
-    """收集输入中的 PLIP 报告文件。"""
+    """Collect the PLIP report files in the input."""
     if input_path.is_dir():
         reports = sorted(input_path.rglob("report.xml"))
         if not reports:
-            raise SkillError(f"在 {input_path} 下没有找到 report.xml")
+            raise SkillError(f"no report.xml found under {input_path}")
         return reports
     if input_path.is_file():
         if input_path.suffix.lower() == ".xml":
             return [input_path]
-        raise SkillError(f"输入不是 XML 文件: {input_path}")
-    raise SkillError(f"输入路径不存在: {input_path}")
+        raise SkillError(f"input is not an XML file: {input_path}")
+    raise SkillError(f"input path does not exist: {input_path}")
 
 
 def _records_to_rows(records: list[dict]) -> list[dict]:
-    """把相互作用记录转成扁平表格行。"""
+    """Turn interaction records into flat table rows."""
     rows = []
     for record in records:
         receptor = record.get("receptor") or {}
@@ -203,7 +203,7 @@ def _records_to_rows(records: list[dict]) -> list[dict]:
 
 
 def _build_summary(report: dict, records: list[dict]) -> dict:
-    """生成汇总统计。"""
+    """Build summary statistics."""
     stats = residue_statistics(records)
     type_counter = Counter(record.get("type", "") for record in records)
     return {
@@ -224,17 +224,17 @@ def analyze_report(
     make_pymol: bool = False,
     structure: Optional[str] = None,
 ) -> dict:
-    """解析单个 PLIP 报告并写出结果。
+    """Parse a single PLIP report and write the results.
 
     Args:
-        xml_path: report.xml 路径。
-        output_dir: 输出目录。
-        make_mermaid: 是否生成 Mermaid 图。
-        make_pymol: 是否生成 PyMOL 脚本。
-        structure: PyMOL 脚本中要载入的结构路径。
+        xml_path: path to report.xml.
+        output_dir: output directory.
+        make_mermaid: whether to generate the Mermaid graph.
+        make_pymol: whether to generate the PyMOL script.
+        structure: structure path to load in the PyMOL script.
 
     Returns:
-        含 ``summary`` 与 ``interactions`` 的结果字典。
+        Result dictionary with ``summary`` and ``interactions``.
     """
     report = parse_plip_xml(xml_path)
     records = report["interactions"]
@@ -247,7 +247,7 @@ def analyze_report(
         md_path = output_dir / f"{stem}_interaction_network.md"
         md_path.write_text(build_mermaid(records, title=stem), encoding="utf-8")
         written.append(str(md_path))
-        LOGGER.info("已写出 Mermaid 网络图 %s", md_path)
+        LOGGER.info("Wrote Mermaid network graph %s", md_path)
 
     if make_pymol:
         pml_path = output_dir / f"{stem}_annotation.pml"
@@ -256,7 +256,7 @@ def analyze_report(
             encoding="utf-8",
         )
         written.append(str(pml_path))
-        LOGGER.info("已写出 PyMOL 脚本 %s", pml_path)
+        LOGGER.info("Wrote PyMOL script %s", pml_path)
 
     return {
         "structure_name": stem,
@@ -267,7 +267,7 @@ def analyze_report(
 
 
 def _write_outputs(results: list[dict], output_dir: Path, fmt: str) -> list[str]:
-    """写出汇总 JSON 与残基级 CSV。"""
+    """Write the summary JSON and the residue-level CSV."""
     written: list[str] = []
 
     if fmt in ("json", "both"):
@@ -281,7 +281,7 @@ def _write_outputs(results: list[dict], output_dir: Path, fmt: str) -> list[str]
             json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
         )
         written.append(str(json_path))
-        LOGGER.info("已写出 %s", json_path)
+        LOGGER.info("Wrote %s", json_path)
 
     if fmt in ("csv", "both"):
         all_rows: list[dict] = []
@@ -293,13 +293,13 @@ def _write_outputs(results: list[dict], output_dir: Path, fmt: str) -> list[str]
             csv_path = output_dir / "interactions_residue_level.csv"
             write_csv(all_rows, csv_path)
             written.append(str(csv_path))
-            LOGGER.info("已写出 %s", csv_path)
+            LOGGER.info("Wrote %s", csv_path)
 
     return written
 
 
 def main(args: argparse.Namespace) -> int:
-    """入口主函数。"""
+    """Main entry point."""
     input_path = Path(args.input).expanduser()
     if not input_path.is_absolute():
         input_path = Path.cwd() / input_path
@@ -307,14 +307,14 @@ def main(args: argparse.Namespace) -> int:
 
     results: list[dict] = []
 
-    # --- 情形 1：输入是 AlphaFold zip，需要先选模型再跑 PLIP ---
+    # --- Case 1: input is an AlphaFold zip; choose a model first, then run PLIP ---
     if input_path.is_file() and input_path.suffix.lower() == ".zip":
-        LOGGER.info("检测到 AlphaFold zip 包，按置信度选择最佳模型")
+        LOGGER.info("AlphaFold zip package detected; choosing the best model by confidence")
         best = select_best_model(input_path)
         if best is None:
-            raise SkillError("未在 zip 中找到可用的模型文件")
+            raise SkillError("no usable model file found in the zip")
         LOGGER.info(
-            "最佳模型: %s (model_%s, 分数=%.3f)",
+            "Best model: %s (model_%s, score=%.3f)",
             best["model_member"],
             best["model_index"],
             best["score"],
@@ -324,7 +324,7 @@ def main(args: argparse.Namespace) -> int:
         structure_path: Optional[Path] = None
         if args.run_plip:
             if not args.plip_structure:
-                raise SkillError("使用 zip 输入时必须通过 --plip-structure 指定结构文件")
+                raise SkillError("with zip input, --plip-structure must specify the structure file")
             structure_path = Path(args.plip_structure)
             plip_dir = output_dir / best.get("folder", "model")
             report_path = _run_plip(structure_path, plip_dir, timeout=args.plip_timeout)
@@ -343,8 +343,8 @@ def main(args: argparse.Namespace) -> int:
             }
             results.append(item)
         else:
-            # 未跑 PLIP：只输出模型选择信息
-            LOGGER.warning("未指定 --run-plip，仅输出最佳模型信息")
+            # PLIP not run: output only the model selection
+            LOGGER.warning("--run-plip not given; writing best-model information only")
             results.append(
                 {
                     "structure_name": best.get("folder", "model"),
@@ -360,11 +360,11 @@ def main(args: argparse.Namespace) -> int:
                 }
             )
 
-    # --- 情形 2：输入是 XML 报告或包含报告的目录 ---
+    # --- Case 2: input is an XML report or a directory containing reports ---
     else:
         if args.run_plip:
             if not args.plip_structure:
-                raise SkillError("--run-plip 需要同时提供 --plip-structure")
+                raise SkillError("--run-plip also requires --plip-structure")
             structure_path = Path(args.plip_structure)
             report_path = _run_plip(structure_path, output_dir, timeout=args.plip_timeout)
             reports = [report_path]
@@ -382,22 +382,22 @@ def main(args: argparse.Namespace) -> int:
             results.append(item)
 
     if not results:
-        raise SkillError("没有可分析的数据")
+        raise SkillError("no data to analyse")
 
     written = _write_outputs(results, output_dir, args.format)
 
     total = sum(item["summary"]["total"] for item in results)
-    LOGGER.info("完成：%d 个报告，共 %d 条相互作用", len(results), total)
+    LOGGER.info("Done: %d report(s), %d interaction(s) in total", len(results), total)
     for item in results:
         by_type = item["summary"]["by_type"]
         active = {k: v for k, v in by_type.items() if v}
         LOGGER.info(
             "  %s: %s",
             item["structure_name"],
-            ", ".join(f"{k}={v}" for k, v in active.items()) or "无相互作用",
+            ", ".join(f"{k}={v}" for k, v in active.items()) or "no interactions",
         )
     for path in written:
-        LOGGER.info("输出: %s", path)
+        LOGGER.info("Output: %s", path)
     return 0
 
 

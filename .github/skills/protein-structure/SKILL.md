@@ -1,6 +1,6 @@
 ---
 name: protein-structure
-description: "Use when secondary structure assignment, radius of gyration, shape analysis, DSSP, PDB parsing or protein structure annotation is requested. Parses ATOM/HETATM records with a dependency-free pure-Python parser, computes radius of gyration, gyration tensor and dipole moments, assigns secondary structure via DSSP or a built-in Kabsch-Sander implementation, and optionally retrieves UniProt metadata. 用于 PDB 解析与二级结构指派。"
+description: "Use when secondary structure assignment, radius of gyration, shape analysis, DSSP, PDB parsing or protein structure annotation is requested. Parses ATOM/HETATM records with a dependency-free pure-Python parser, computes radius of gyration, gyration tensor and dipole moments, assigns secondary structure via DSSP or a built-in Kabsch-Sander implementation, and optionally retrieves UniProt metadata."
 license: MIT
 compatibility: Python 3.9+; optional Biopython, DSSP (mkdssp), requests
 metadata:

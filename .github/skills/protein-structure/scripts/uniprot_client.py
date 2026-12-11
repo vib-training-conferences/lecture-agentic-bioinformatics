@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""UniProt 元数据查询客户端（基于共享层 ``http_session``）。
+"""UniProt metadata client (built on the shared ``http_session``).
 
-仅在显式调用时才会发起网络请求；``requests`` 缺失时优雅降级为 ``None``。
+Makes network requests only when called explicitly; degrades gracefully to ``None`` if ``requests`` is missing.
 
-接口：
+Interface:
 
-- :func:`fetch_uniprot_entry` —— 按 accession 拉取单条 UniProtKB 记录
-- :func:`search_uniprot` —— 批量搜索（``accession:X OR accession:Y``）
-- :func:`parse_uniprot_entry` —— 把 UniProt JSON 扁平化为表格行
+- :func:`fetch_uniprot_entry` — fetch a single UniProtKB entry by accession
+- :func:`search_uniprot` — batch search (``accession:X OR accession:Y``)
+- :func:`parse_uniprot_entry` — flatten UniProt JSON into a table row
 
 Usage:
     from uniprot_client import fetch_uniprot_entries
@@ -31,7 +31,7 @@ UNIPROT_BASE_URL = "https://rest.uniprot.org"
 
 LOGGER = get_logger("bioagent.protein-structure")
 
-# 需要从 UniProt 请求的字段
+# Fields to request from UniProt
 QUERY_FIELDS = (
     "accession",
     "id",
@@ -47,10 +47,10 @@ QUERY_FIELDS = (
 
 
 def parse_uniprot_entry(entry: dict) -> dict:
-    """把 UniProtKB JSON 记录扁平化为一行表格数据。
+    """Flatten a UniProtKB JSON entry into one table row.
 
-    提取字段：accession、entry_name、entry_type、protein_name、gene_names、
-    organism_name、organism_id、length、mass、function、keywords、go_terms。
+    Extracted fields: accession, entry_name, entry_type, protein_name, gene_names,
+    organism_name, organism_id, length, mass, function, keywords, go_terms.
     """
     record: dict[str, Any] = {
         "accession": entry.get("primaryAccession", ""),
@@ -121,18 +121,18 @@ def fetch_uniprot_entries(
     session=None,
     batch_size: int = 100,
 ) -> list[dict]:
-    """按 accession 批量拉取 UniProtKB 元数据。
+    """Fetch UniProtKB metadata for a batch of accessions.
 
-    使用 UniProt 搜索接口，一次最多提交 ``batch_size`` 个 accession，
-    查询串形如 ``accession:P69905 OR accession:P02340``。
+    Uses the UniProt search endpoint, submitting at most ``batch_size`` accessions per request;
+    the query string looks like ``accession:P69905 OR accession:P02340``.
 
     Args:
-        accessions: UniProt accession 列表。
-        session: 可复用的 ``requests.Session``，None 时用共享层创建带重试的会话。
-        batch_size: 单次请求的 accession 数量上限。
+        accessions: list of UniProt accessions.
+        session: reusable ``requests.Session``; if None, the shared layer creates a session with retries.
+        batch_size: maximum number of accessions per request.
 
     Returns:
-        扁平化后的记录列表（每个字典一行）。网络不可用时返回空列表。
+        List of flattened records (one dict per row). Empty list if the network is unavailable.
     """
     if not accessions:
         return []
@@ -141,7 +141,7 @@ def fetch_uniprot_entries(
     if own_session:
         session = http_session(min_interval=0.34, retries=4)
     if session is None:
-        LOGGER.warning("requests 不可用，跳过 UniProt 查询")
+        LOGGER.warning("requests not available; skipping UniProt query")
         return []
 
     results: list[dict] = []
@@ -158,13 +158,13 @@ def fetch_uniprot_entries(
                 "fields": ",".join(QUERY_FIELDS),
                 "size": str(len(chunk)),
             }
-            LOGGER.info("查询 UniProt: %d 个 accession", len(chunk))
+            LOGGER.info("Querying UniProt: %d accession(s)", len(chunk))
             try:
                 response = session.get(url, params=params, timeout=60)
                 response.raise_for_status()
                 payload = response.json()
             except Exception as exc:  # noqa: BLE001
-                LOGGER.warning("UniProt 查询失败（%d 个 accession）: %s", len(chunk), exc)
+                LOGGER.warning("UniProt query failed (%d accession(s)): %s", len(chunk), exc)
                 continue
 
             for entry in payload.get("results", []):
@@ -173,24 +173,24 @@ def fetch_uniprot_entries(
         if own_session:
             session.close()
 
-    LOGGER.info("UniProt 返回 %d 条记录", len(results))
+    LOGGER.info("UniProt returned %d record(s)", len(results))
     return results
 
 
 def _main(argv: Optional[list[str]] = None) -> int:
-    """命令行入口：查询 UniProt 并打印结果。"""
+    """Command-line entry point: query UniProt and print the results."""
     import argparse
     import json
 
     parser = argparse.ArgumentParser(
-        prog="uniprot_client", description="UniProt 元数据查询（命令行自检工具）"
+        prog="uniprot_client", description="UniProt metadata lookup (command-line self-check)"
     )
-    parser.add_argument("accessions", nargs="+", help="UniProt accession（可多个）")
+    parser.add_argument("accessions", nargs="+", help="UniProt accession(s)")
     args = parser.parse_args(argv)
 
     rows = fetch_uniprot_entries(args.accessions)
     if not rows:
-        LOGGER.warning("没有查到记录")
+        LOGGER.warning("No records found")
         return 1
     for row in rows:
         LOGGER.info(
@@ -201,7 +201,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
             row.get("length", ""),
             row.get("gene_names", ""),
         )
-    LOGGER.debug("完整记录: %s", json.dumps(rows, ensure_ascii=False, indent=2))
+    LOGGER.debug("Full records: %s", json.dumps(rows, ensure_ascii=False, indent=2))
     return 0
 
 

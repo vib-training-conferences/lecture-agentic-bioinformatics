@@ -1,8 +1,8 @@
 ---
 name: pymol-structure-visualization
-description: "Use when analyzing inter-chain contacts in protein structures, identifying binding-interface hotspot residues, or building interaction networks and PyMOL visualization scripts. Computes residue-level contact geometry with a uniform-grid spatial index, classifies each contact into hydrogen bonds, salt bridges, hydrophobic, pi-pi stacking and cation-pi interactions, and exports CSV/JSON with Mermaid networks and PyMOL scripts. 用于链间接触分析、热点鉴定与 PyMOL 脚本。"
+description: "Use when analyzing inter-chain contacts in protein structures, identifying binding-interface hotspot residues, or building interaction networks and PyMOL visualization scripts. Computes residue-level contact geometry with a uniform-grid spatial index, classifies each contact into hydrogen bonds, salt bridges, hydrophobic, pi-pi stacking and cation-pi interactions, and exports CSV/JSON with Mermaid networks and PyMOL scripts."
 license: MIT
-compatibility: Python 3.9+；核心分析仅需标准库（零第三方依赖）；PyMOL 为可选的渲染端
+compatibility: Python 3.9+; core analysis needs only the standard library (no third-party dependencies); PyMOL is an optional renderer
 metadata:
   version: "1.0"
   last-reviewed: "2026-10-26"
