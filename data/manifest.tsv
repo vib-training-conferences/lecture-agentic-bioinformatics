@@ -1,0 +1,3 @@
+pdb_id	used_in	description	chains	primary_citation
+1BRS	exercise_01, exercise_02, demo	Barnase-barstar complex, X-ray, 2.0 Å	barnase A,B,C; barstar D,E,F (three copies in the asymmetric unit)	Buckle, Schreiber & Fersht (1994) Biochemistry 33:8878-8889. doi:10.1021/bi00196a004
+1HSG	exercise_03	HIV protease with L-735,524 (indinavir, ligand MK1), X-ray	protease A,B; MK1 on chain B	Chen et al. (1994) J Biol Chem 269:26344-26348

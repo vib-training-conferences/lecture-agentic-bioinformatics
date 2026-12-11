@@ -1,0 +1,12 @@
+# Optional: PLIP for exercise 3 (protein-ligand interactions).
+# Install on top of requirements.lock:  pip install -r requirements-plip.txt --no-deps
+#
+# Why --no-deps: PLIP 3.0.1 declares "openbabel>=3.2.0", for which PyPI has only a
+# source distribution that needs a C++ toolchain. The pre-built "openbabel-wheel"
+# 3.1.1.23 provides the same Python module. This combination was tested on
+# Python 3.13 / Linux x86_64 (PLIP ran and wrote a report); pip will print a
+# dependency warning, which is expected. Test it once in the codespace before
+# the lecture.
+openbabel-wheel==3.1.1.23
+lxml==6.2.1
+plip==3.0.1

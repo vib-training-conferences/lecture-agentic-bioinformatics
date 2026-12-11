@@ -1,0 +1,190 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<report>
+  <plipversion>3.0.1</plipversion>
+  <bindingsite id="1" has_interactions="True">
+    <identifiers>
+      <longname>LIG</longname>
+      <ligtype>SMALLMOLECULE</ligtype>
+      <hetid>LIG</hetid>
+      <chain>B</chain>
+      <position>1</position>
+      <composite>False</composite>
+      <members>
+        <member id="1">LIG:B:1</member>
+      </members>
+      <smiles>N[C@@H]1CCC(O[C]1)(O)O</smiles>
+      <inchikey>NGPYIHBSEXMEMR-SCSAIBSYSA-N
+</inchikey>
+    </identifiers>
+    <lig_properties>
+      <num_heavy_atoms>9</num_heavy_atoms>
+      <num_hbd>4</num_hbd>
+      <num_unpaired_hbd>3</num_unpaired_hbd>
+      <num_hba>4</num_hba>
+      <num_unpaired_hba>3</num_unpaired_hba>
+      <num_hal>0</num_hal>
+      <num_unpaired_hal>0</num_unpaired_hal>
+      <num_aromatic_rings>0</num_aromatic_rings>
+      <num_rotatable_bonds>0</num_rotatable_bonds>
+      <molweight>131.12985999999998</molweight>
+      <logp>-0.49840000000000007</logp>
+    </lig_properties>
+    <interacting_chains>
+      <interacting_chain id="1">A</interacting_chain>
+    </interacting_chains>
+    <bs_residues>
+      <bs_residue id="1" contact="False" min_dist="3.9" aa="PHE">2A</bs_residue>
+      <bs_residue id="2" contact="False" min_dist="5.8" aa="ALA">3A</bs_residue>
+      <bs_residue id="3" contact="True" min_dist="3.6" aa="LYS">1A</bs_residue>
+    </bs_residues>
+    <interactions>
+      <hydrophobic_interactions/>
+      <hydrogen_bonds>
+        <hydrogen_bond id="1">
+          <resnr>1</resnr>
+          <restype>LYS</restype>
+          <reschain>A</reschain>
+          <resnr_lig>1</resnr_lig>
+          <restype_lig>LIG</restype_lig>
+          <reschain_lig>B</reschain_lig>
+          <sidechain>True</sidechain>
+          <dist_h-a>2.87</dist_h-a>
+          <dist_d-a>3.65</dist_d-a>
+          <don_angle>133.65</don_angle>
+          <protisdon>True</protisdon>
+          <donoridx>1</donoridx>
+          <donortype>N3</donortype>
+          <acceptoridx>37</acceptoridx>
+          <acceptortype>O2</acceptortype>
+          <ligcoo>
+            <x>2.445</x>
+            <y>2.269</y>
+            <z>-4.001</z>
+          </ligcoo>
+          <protcoo>
+            <x>-0.815</x>
+            <y>1.765</y>
+            <z>-2.440</z>
+          </protcoo>
+        </hydrogen_bond>
+      </hydrogen_bonds>
+      <water_bridges/>
+      <salt_bridges/>
+      <pi_stacks/>
+      <pi_cation_interactions/>
+      <halogen_bonds/>
+      <metal_complexes/>
+    </interactions>
+    <mappings>
+      <smiles_to_pdb>1:29,2:30,7:31,6:32,3:33,4:34,5:35,8:36,9:37</smiles_to_pdb>
+    </mappings>
+  </bindingsite>
+  <bindingsite id="2" has_interactions="False">
+    <identifiers>
+      <longname>LIG</longname>
+      <ligtype>SMALLMOLECULE</ligtype>
+      <hetid>LIG</hetid>
+      <chain>B</chain>
+      <position>2</position>
+      <composite>False</composite>
+      <members>
+        <member id="1">LIG:B:2</member>
+      </members>
+      <smiles>C[C@H]([C]=O)[N]</smiles>
+      <inchikey>YTDNAVTVGLQTDW-GSVOUGTGSA-N
+</inchikey>
+    </identifiers>
+    <lig_properties>
+      <num_heavy_atoms>5</num_heavy_atoms>
+      <num_hbd>0</num_hbd>
+      <num_unpaired_hbd>0</num_unpaired_hbd>
+      <num_hba>2</num_hba>
+      <num_unpaired_hba>2</num_unpaired_hba>
+      <num_hal>0</num_hal>
+      <num_unpaired_hal>0</num_unpaired_hal>
+      <num_aromatic_rings>0</num_aromatic_rings>
+      <num_rotatable_bonds>1</num_rotatable_bonds>
+      <molweight>70.06996000000001</molweight>
+      <logp>-0.4467</logp>
+    </lig_properties>
+    <interacting_chains/>
+    <bs_residues>
+      <bs_residue id="1" contact="False" min_dist="4.2" aa="PHE">2A</bs_residue>
+      <bs_residue id="2" contact="False" min_dist="6.1" aa="ALA">3A</bs_residue>
+      <bs_residue id="3" contact="False" min_dist="6.0" aa="LYS">1A</bs_residue>
+    </bs_residues>
+    <interactions>
+      <hydrophobic_interactions/>
+      <hydrogen_bonds/>
+      <water_bridges/>
+      <salt_bridges/>
+      <pi_stacks/>
+      <pi_cation_interactions/>
+      <halogen_bonds/>
+      <metal_complexes/>
+    </interactions>
+    <mappings>
+      <smiles_to_pdb>5:39,2:40,3:41,4:42,1:43</smiles_to_pdb>
+    </mappings>
+  </bindingsite>
+  <bindingsite id="3" has_interactions="False">
+    <identifiers>
+      <longname>LIG</longname>
+      <ligtype>SMALLMOLECULE</ligtype>
+      <hetid>LIG</hetid>
+      <chain>B</chain>
+      <position>3</position>
+      <composite>False</composite>
+      <members>
+        <member id="1">LIG:B:3</member>
+      </members>
+      <smiles>C/C=C(\CCC)/C[C@H](C=O)[NH]</smiles>
+      <inchikey>SBIKNNKBIGWMEB-VGANXODHSA-N
+</inchikey>
+    </identifiers>
+    <lig_properties>
+      <num_heavy_atoms>11</num_heavy_atoms>
+      <num_hbd>1</num_hbd>
+      <num_unpaired_hbd>1</num_unpaired_hbd>
+      <num_hba>1</num_hba>
+      <num_unpaired_hba>1</num_unpaired_hba>
+      <num_hal>0</num_hal>
+      <num_unpaired_hal>0</num_unpaired_hal>
+      <num_aromatic_rings>0</num_aromatic_rings>
+      <num_rotatable_bonds>5</num_rotatable_bonds>
+      <molweight>154.22944</molweight>
+      <logp>1.7443000000000002</logp>
+    </lig_properties>
+    <interacting_chains/>
+    <bs_residues>
+      <bs_residue id="1" contact="False" min_dist="4.6" aa="PHE">2A</bs_residue>
+      <bs_residue id="2" contact="False" min_dist="4.8" aa="ALA">3A</bs_residue>
+      <bs_residue id="3" contact="False" min_dist="6.3" aa="LYS">1A</bs_residue>
+    </bs_residues>
+    <interactions>
+      <hydrophobic_interactions/>
+      <hydrogen_bonds/>
+      <water_bridges/>
+      <salt_bridges/>
+      <pi_stacks/>
+      <pi_cation_interactions/>
+      <halogen_bonds/>
+      <metal_complexes/>
+    </interactions>
+    <mappings>
+      <smiles_to_pdb>9:45,6:46,7:47,8:48,5:49,4:50,10:51,3:52,11:53,2:54,1:55</smiles_to_pdb>
+    </mappings>
+  </bindingsite>
+  <date_of_creation>2026/12/11</date_of_creation>
+  <citation_information>Schake,P. Bolz,SN. et al. PLIP 2025: introducing protein–protein interactions to the protein–ligand interaction profiler. Nucl. Acids Res. (10 May 2025), gkaf361. doi: 10.1093/nar/gkaf361</citation_information>
+  <maintainer_information>PharmAI GmbH (2020-2021) - www.pharm.ai - hello@pharm.ai</maintainer_information>
+  <mode>default</mode>
+  <pdbid>SYNTHETIC_LIGAND_COMPLEX_PROTEIN</pdbid>
+  <model>1</model>
+  <filetype>PDB</filetype>
+  <pdbfile>/home/claude/build/lecture-agentic-bioinformatics/data/synthetic/synthetic_ligand_complex.pdb</pdbfile>
+  <pdbfixes>False</pdbfixes>
+  <filename>synthetic_ligand_complex.pdb</filename>
+  <excluded_ligands/>
+  <covlinkages/>
+</report>

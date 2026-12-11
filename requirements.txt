@@ -1,0 +1,14 @@
+# Direct dependencies, pinned. Full transitive lock: requirements.lock
+# (generated with: uv pip compile requirements.txt --python-version 3.12
+#  --python-platform x86_64-manylinux_2_28 -o requirements.lock).
+#
+# The three vendored skills need only the Python standard library for their
+# core analysis; the packages below are for the lecture's own code, the
+# optional cross-checks and the tests.
+
+biopython==1.88        # cross-check of the skills' PDB parser (exercise 1)
+numpy==2.5.5
+pandas==3.1.2          # tables in src/interface_report.py
+matplotlib==3.11.2     # hotspot figure
+requests==2.34.2       # optional UniProt lookup in protein-structure (--query-uniprot)
+pytest==9.2.0

@@ -1,0 +1,44 @@
+{
+  "name": "Agentic bioinformatics – protein structure and interactions",
+
+  // Pinned major/minor tag. After your final test build, replace the tag by
+  // its digest (image@sha256:...) for a fully frozen base image.
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+
+  // git is already in the image; no extra feature needed.
+
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "4gb"
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "GitHub.copilot",
+        "GitHub.copilot-chat",
+        "ms-python.python",
+        "bierner.markdown-mermaid"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": ["tests"],
+        "files.eol": "\n"
+      }
+    }
+  },
+
+  // The skill scripts import the vendored helper package from ./packages.
+  "remoteEnv": {
+    "PYTHONPATH": "${containerWorkspaceFolder}/packages",
+    "PYTHONHASHSEED": "0",
+    "MPLBACKEND": "Agg"
+  },
+
+  // 1) exact, fully pinned Python environment
+  // 2) optional PLIP for exercise 3 (see requirements-plip.txt for --no-deps)
+  // 3) check the vendored skills against skills.lock.json
+  // 4) run the test suite once so a broken environment shows up immediately
+  "postCreateCommand": "pip install --no-cache-dir -r requirements.lock && pip install --no-cache-dir --no-deps -r requirements-plip.txt && bash scripts/vendor_skills.sh && python -m pytest -q"
+}
