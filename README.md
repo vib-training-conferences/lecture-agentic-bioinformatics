@@ -1,5 +1,30 @@
 # Agentic bioinformatics: protein structure parsing and interactions
 
+## Pre-course steps
+
+How to: test a codespace from your own GitHub account
+
+Goal: before the lecture, confirm that you (on a personal GitHub account) can open the repository and build the environment. 
+
+1. Make a personal copy
+
+* Open github.com/vib-training-conferences/lecture-agentic-bioinformatics.
+* Click `Use this template` → `Create a new repository`.
+* Under Owner, pick your personal account.
+* Keep the name, choose `Public` or `Private`, and click `Create repository`.
+
+2. Create the codespace
+
+* In your copy repository , click `Code` (green button) → `Codespaces` → `⋯` → `New with options`.
+* Set **Branch** to `main` and **Machine type** to `2-core`.
+* Click `Create codespace`
+
+3. Watch the build
+VS Code opens in the browser and shows the build in the terminal. For the full log, open the Command Palette (Cmd/Ctrl+Shift+P) and run `Codespaces: View Creation Log`.
+Wait for the postCreateCommand to finish. The estimated time is 4 minutes. The last lines should be the four OK lines from the skill check, followed by 20 passed, 1 xfailed.
+
+## Introduction
+
 Teaching repository for a two-hour lecture with demo and practicals (about 40 participants).
 Participants use **GitHub Copilot in agent mode** with three pinned **Agent Skills** to parse
 protein structures, find interface hotspots and analyse protein–ligand interactions, and
