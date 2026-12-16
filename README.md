@@ -73,14 +73,17 @@ lecture-agentic-bioinformatics/
 │   └── synthetic/                    # offline inputs and expected values
 ├── exercises/
 │   ├── exercise_00_setup.md          # 5 min
-│   ├── exercise_01.md                # structure parsing + independent cross-check
-│   ├── exercise_02.md                # interface hotspots + human checkpoint
-│   └── exercise_03.md                # PLIP + debugging a skill test-first
+│   ├── exercise_01.md                # core: anatomy of protein-interactions, 1BRS (PLIP)
+│   ├── ex01_distance_check.py        # independent Biopython distance (exercises 1 and 3)
+│   ├── ex01_plip3.patch              # hot-fix applied to a copy of the skill in exercise 1
+│   ├── exercise_02.md                # core: structure parsing + cross-check
+│   ├── exercise_03.md                # extension: pymol skill, contacts, hotspots, vs PLIP
+│   └── exercise_04.md                # extension: debug the PLIP parser test-first
 ├── src/interface_report.py           # hotspot ranking, figure, Biopython cross-check
 ├── tests/                            # reproduction of upstream values, unit tests
 ├── scripts/                          # vendoring, hashing, PDB download, synthetic data
 ├── docs/lecture_plan.md              # timetable, demo script, logistics
-├── instructor/                       # checklist and exercise-3 solution patch
+├── instructor/                       # checklist, keys, exercise-4 solution patch
 ├── skills.lock.json                  # upstream commit + hashes of vendored code
 ├── requirements.txt                  # direct dependencies, pinned
 ├── requirements.lock                 # full transitive lock (Python 3.12, Linux x86_64)
@@ -106,8 +109,8 @@ numbers, so no further seeds are needed; add them if you extend the exercises.
 
 At the pinned commit, the `protein-interactions` PLIP parser returns zero interactions for
 PLIP 3.0.1 reports, because it does not descend into `<bindingsite>` elements. This is
-captured by an expected-failure test (`tests/test_plip_parser.py`) and is the subject of
-exercise 3. A fix is in `instructor/patches/`.
+captured by an expected-failure test (`tests/test_plip_parser.py`) and is seen in exercise 1 (on 1BRS) and
+fixed in exercise 4. A fix is in `instructor/patches/` and `exercises/ex01_plip3.patch`.
 
 ### Other things to know
 
