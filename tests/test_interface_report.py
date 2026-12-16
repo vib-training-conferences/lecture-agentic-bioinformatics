@@ -70,3 +70,18 @@ def test_biopython_agrees_with_skill(structure_dir):
     assert result["match"].all(), result.to_string()
     assert result.loc[0, "bio_residues"] == 8
     assert result.loc[0, "bio_atoms"] == 47
+
+
+def test_multi_type_labels_are_split_and_deduplicated():
+    """The skill writes All_Types as 'Hydrogen_bond; Salt_bridge' (with a space).
+
+    Found on 1BRS: the unstripped split gave ' Salt_bridge' and duplicate labels.
+    """
+    row = dict(Chain_Pair="A-D", ChainA="A", ResnA="ARG", ResiA="83", ChainB="D",
+               ResnB="ASP", ResiB="39", Min_Distance=2.5, N_Atom_Pairs=26,
+               Interaction_Type="Hydrogen_bond", All_Types="Hydrogen_bond; Salt_bridge")
+    other = dict(row, ResnB="TYR", ResiB="29", Min_Distance=2.7,
+                 Interaction_Type="Hydrogen_bond", All_Types="Hydrogen_bond; Cation_Pi")
+    result = residue_hotspots(pd.DataFrame([row, other]))
+    arg = result[result["residue"] == "A:ARG83"].iloc[0]
+    assert arg["types"] == "Cation_Pi;Hydrogen_bond;Salt_bridge"

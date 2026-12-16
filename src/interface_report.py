@@ -67,7 +67,8 @@ def residue_hotspots(contacts: pd.DataFrame, top: int | None = None) -> pd.DataF
     long["typed"] = long["types"] != ""
 
     def join_types(values: pd.Series) -> str:
-        found = {t for v in values for t in v.split(";") if t}
+        # All_Types is written as "Hydrogen_bond; Salt_bridge" (semicolon + space)
+        found = {t.strip() for v in values for t in v.split(";") if t.strip()}
         return ";".join(sorted(found))
 
     table = (

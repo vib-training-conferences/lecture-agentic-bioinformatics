@@ -37,7 +37,7 @@
   },
 
   // 1) exact, fully pinned Python environment
-  // 2) optional PLIP for exercise 3 (see requirements-plip.txt for --no-deps)
+  // 2) optional PLIP for exercises 1 and 4 (see requirements-plip.txt for --no-deps)
   // 3) check the vendored skills against skills.lock.json
   // 4) run the test suite once so a broken environment shows up immediately
   "postCreateCommand": "pip install --no-cache-dir -r requirements.lock && pip install --no-cache-dir --no-deps -r requirements-plip.txt && bash scripts/vendor_skills.sh && python -m pytest -q"

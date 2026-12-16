@@ -1,4 +1,4 @@
-"""Known issue in the pinned protein-interactions skill (exercise 3).
+"""Known issue in the pinned protein-interactions skill (exercise 4).
 
 data/synthetic/plip_synthetic_report.xml is a real PLIP 3.0.1 report, produced
 from the synthetic file data/synthetic/synthetic_ligand_complex.pdb with
@@ -11,7 +11,7 @@ only directly under the root, so it returns 0 records for PLIP 3.x reports.
 The test is therefore marked xfail(strict=True):
 
 * before the fix it is reported as "xfailed" (expected);
-* after the fix (exercise 3, or instructor/patches/0001-*.patch) it passes,
+* after the fix (exercise 4, or exercises/ex01_plip3.patch) it passes,
   strict mode turns that into a failure, and you must remove the marker.
 """
 
@@ -36,7 +36,7 @@ def test_report_is_plip3_with_nested_bindingsites():
 
 
 @pytest.mark.xfail(strict=True, reason="pinned parser ignores <bindingsite>/<interactions>; "
-                                       "see exercises/exercise_03.md")
+                                       "see exercises/exercise_04.md")
 def test_parser_reads_plip3_report():
     report = parse_plip_xml(REPORT)
     assert report["summary"]["total"] == 1
