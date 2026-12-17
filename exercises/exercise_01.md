@@ -212,12 +212,12 @@ diff -ru .github/skills/protein-interactions results/ex01/skill_fixed | head -50
 
 ---
 
-### 5. Score the skill before you run it. 
-
-0 = absent, 1 = partly, 2 = clear. 
+### 5. Score the skill 
 
 Write down the file and section where you found the evidence. A score without evidence does not count.
 Leave the last column empty until part 6.
+
+0 = absent, 1 = partly, 2 = clear. 
 
 | # | Criterion | Score now | Evidence (file, section) | Score after part 6 |
 |---|---|---|---|---|
