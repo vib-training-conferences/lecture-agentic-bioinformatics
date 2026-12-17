@@ -24,7 +24,7 @@ You need no PyMOL for this exercise. The skill writes PyMOL scripts as text.
 
 ---
 
-### 1. Tour of the skill folder (10 min)
+### 1. Tour of the skill folder (15 min)
 
 ```bash
 find .github/skills/protein-interactions -type f -not -name '*.pyc' | sort
@@ -56,7 +56,7 @@ Fill in the table. Slide 27 (progressive loading) helps with the last column.
   `requirements.txt` silent about?
 
 
-### 2. An easy case: by hand, then with the skill (5 min)
+### 2. An easy case: by hand, then with the skill (7 min)
 
 Start small, so that you can check every number. The four **salt bridges** between barnase
 (chain A) and barstar (chain D) are the whole task.
@@ -72,7 +72,7 @@ sed -n '/Salt Bridges/,/^$/p' data/plip/1BRS_AD/1BRS_report.txt | grep -v '^+' |
 Check the four residue pairs; which barstar residue has the most
 partners; which barnase residues it binds. 
 
-**b) With the skill, through the agent (2 min).** The input is a small file in the layout
+**b) With the skill, through the agent (3 min).** The input is a small file in the layout
 the skill documents (the same four rows, see the comment in the file). In Copilot Chat
 (Agent mode):
 
@@ -100,7 +100,7 @@ Confirm additional parsing steps of the JSON outputs.
 *Agent did not find the skill?* Type `/skills`, or run the script call yourself.
 Then check the agent's answer against the CSV, not against its summary.
 
-**c) Compare (1 min).**
+**c) Compare (2 min).**
 
 | | By hand | Agent with the skill |
 |---|---|---|
