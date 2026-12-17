@@ -76,10 +76,12 @@ partners; which barnase residues it binds.
 the skill documents (the same four rows, see the comment in the file). In Copilot Chat
 (Agent mode):
 
-> Use the protein-interactions skill on data/plip/1BRS_AD/1BRS_salt_bridges_skill_format.xml.
+> Analyse the short report data/plip/1BRS_AD/1BRS_salt_bridges_skill_format.xml.
 > The structure is data/pdb/1BRS.pdb. Make the residue table, the Mermaid graph and the
 > PyMOL script. Output to results/ex01/skill_easy/. Show me the command you ran, how many
 > interactions it found, and which barstar residue has the most partners.
+
+Check if the skill `protein-interactions` is correctly called.
 
 Before you approve the command, compare it with the script call below. 
 
@@ -92,6 +94,8 @@ python .github/skills/protein-interactions/scripts/analyze_interactions.py \
     --output results/ex01/skill_easy/
 cat results/ex01/skill_easy/interactions_residue_level.csv
 ```
+
+Confirm additional parsing steps of the JSON outputs.
 
 *Agent did not find the skill?* Type `/skills`, or run the script call yourself.
 Then check the agent's answer against the CSV, not against its summary.
