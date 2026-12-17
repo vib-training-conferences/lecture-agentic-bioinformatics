@@ -42,3 +42,5 @@ SHA-256 (`shasum -a 256 data/plip/1BRS_AD/*`):
 f985e44655747f6b364f83b3783a832ebc245a386be8b35f78201bc99a9bec4f  1BRS_report.xml
 597bb77e87a46dc11783c0eb313532313dcdd33a9fa5644eab295ff503c837bf  1BRS_report.txt
 ```
+
+`plip/1BRS_AD/1BRS_salt_bridges_skill_format.xml`: hand-written teaching extract (4 salt bridges of the 1BRS A–D report, in the attribute layout the skill documents). Not PLIP output.

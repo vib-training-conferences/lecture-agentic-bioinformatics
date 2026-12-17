@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Teaching extract. The four salt bridges of the barnase (A) - barstar (D) interface,
+     copied from the real PLIP 3.0.1 report 1BRS_report.xml (residue numbers, residue
+     types, distances) and written in the attribute schema that the skill documents
+     (onf / onp labels, flat <interactions> container). PLIP itself does NOT write this
+     layout. Distances are PLIP's charged-group-centre distances. -->
+<report>
+  <interactions>
+    <salt_bridges>
+      <salt_bridge id="1" onf="A:ARG+59" onp="D:GLU+76" distance="3.81"/>
+      <salt_bridge id="2" onf="A:ARG+83" onp="D:ASP+39" distance="3.40"/>
+      <salt_bridge id="3" onf="A:ARG+87" onp="D:ASP+39" distance="3.87"/>
+      <salt_bridge id="4" onf="A:HIS+102" onp="D:ASP+39" distance="4.88"/>
+    </salt_bridges>
+  </interactions>
+</report>
