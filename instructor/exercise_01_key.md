@@ -86,7 +86,25 @@ when. The agent pays tokens only for what it opens.
 Extra criterion students often find: *independence of the check*; *a tested input example
 with expected output* (the skill ships no data, no expected numbers). Both are good answers.
 
-## Part 2
+## Part 2 (easy case, by hand versus skill)
+
+Input: `data/plip/1BRS_AD/1BRS_salt_bridges_skill_format.xml`. This is **not** a PLIP file. It is a
+teaching extract: the 4 salt bridges of the real PLIP 3.0.1 report (residue numbers, types,
+distances), hand-written in the `onf`/`onp` layout that `plip_parser.py` documents. Say so
+openly. Reason: every real PLIP 3 report I tried (1BRS, 1HSG, the synthetic one) gives
+0 interactions with the pinned parser. The salt-bridge-only extract of the real report
+with the nested elements promoted gives "4 interactions" but all residues `UNK?` (silent wrong
+result, checked).
+
+Expected (checked with the pinned skill): 4 salt bridges: ARG59–GLU76 (3.81), ARG83–ASP39 (3.40),
+ARG87–ASP39 (3.87), HIS102–ASP39 (4.88). Hub: barstar ASP39 with 3 partners (ARG83, ARG87,
+HIS102). The CSV has residue columns and distances, empty atom columns, 4 edges in the Mermaid
+graph, 6 residues in the `.pml`. Distances are charged-group centres.
+Typical answers: the skill adds a table, ranking, graph and script; it does not add atoms or
+geometry; by hand is fast for 4 rows, hopeless for 35 or for several structures.
+Time: about 5 min. Not timed with students.
+
+## Part 2 (run PLIP, now part 3)
 
 2a: totals as in the table. 2b: expected command as in the exercise. Typical deviations (not
 tested with Copilot): it may omit `--plip-structure` (then the `.pml` loads the XML, see 4.3);

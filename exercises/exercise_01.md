@@ -56,11 +56,53 @@ Fill in the table. Slide 27 (progressive loading) helps with the last column.
   `requirements.txt` silent about?
 
 
-### 2. Make the input, ask the agent, read the command
+### 2. An easy case: by hand, then with the skill (5 min)
+
+Start small, so that you can check every number. The four **salt bridges** between barnase
+(chain A) and barstar (chain D) are the whole task.
+
+**a) By hand (2 min).** Open PLIP's readable report and look only at the salt-bridge table:
+
+```bash
+sed -n '/Salt Bridges/,/^$/p' data/plip/1BRS_AD/1BRS_report.txt | grep -v '^+' | cut -d'|' -f2-4,6-8
+```
+
+Write down, without any tool: the four residue pairs; which barstar residue has the most
+partners; which barnase residues it binds. Note the time you needed: ______ s.
+
+**b) With the skill (2 min).** The input is a small file in the layout the skill documents
+(the same four rows, see the comment in the file):
+
+```bash
+python .github/skills/protein-interactions/scripts/analyze_interactions.py \
+    --input data/plip/1BRS_AD/1BRS_salt_bridges_skill_format.xml \
+    --plip-structure data/pdb/1BRS.pdb --make-mermaid --make-pymol \
+    --output results/ex01/skill_easy/
+cat results/ex01/skill_easy/interactions_residue_level.csv
+```
+
+(Or ask the agent for the same thing; compare its command with the one above.)
+
+**c) Compare (1 min).**
+
+| | By hand | With the skill |
+|---|---|---|
+| Number of salt bridges | | |
+| Barstar residue with most partners | | |
+| Extra things you got | | |
+| Things the skill did *not* tell you | | |
+
+- Do both agree? Open `results/ex01/skill_easy/1BRS_AD_interaction_network.md` and find
+  the hub.
+- What would change if the table had 400 rows instead of 4? Is that where a skill pays off?
+- Look at the `distance` column: from which atoms is this distance measured? (The atom
+  columns are empty; part 6 returns to this.)
+
+*Keep this file in mind.* It works because it has the layout the skill expects. Part 4 shows
+what happens with the file that PLIP writes itself.
 
 
-
-### 3. Make the input, ask the agent, read the command
+### 3. Run PLIP on the whole interface, ask the agent, read the command
 
 **a) Run PLIP on the interface.** It takes a few seconds.
 
