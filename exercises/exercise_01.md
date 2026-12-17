@@ -70,8 +70,17 @@ sed -n '/Salt Bridges/,/^$/p' data/plip/1BRS_AD/1BRS_report.txt | grep -v '^+' |
 Write down, without any tool: the four residue pairs; which barstar residue has the most
 partners; which barnase residues it binds. 
 
-**b) With the skill (2 min).** The input is a small file in the layout the skill documents
-(the same four rows, see the comment in the file):
+**b) With the skill, through the agent (2 min).** The input is a small file in the layout
+the skill documents (the same four rows, see the comment in the file). In Copilot Chat
+(Agent mode):
+
+> Use the protein-interactions skill on data/plip/1BRS_AD/1BRS_salt_bridges_skill_format.xml.
+> The structure is data/pdb/1BRS.pdb. Make the residue table, the Mermaid graph and the
+> PyMOL script. Output to results/ex01/skill_easy/. Show me the command you ran, how many
+> interactions it found, and which barstar residue has the most partners.
+
+Before you approve the command, compare it with the script call below. Read it aloud to
+your partner. Is every option the same? Which did the agent add or leave out?
 
 ```bash
 python .github/skills/protein-interactions/scripts/analyze_interactions.py \
@@ -81,18 +90,19 @@ python .github/skills/protein-interactions/scripts/analyze_interactions.py \
 cat results/ex01/skill_easy/interactions_residue_level.csv
 ```
 
-(Or ask the agent for the same thing; compare its command with the one above.)
+*Agent did not find the skill?* Type `/skills`, or run the script call yourself.
+Then check the agent's answer against the CSV, not against its summary.
 
 **c) Compare (1 min).**
 
-| | By hand | With the skill |
+| | By hand | Agent with the skill |
 |---|---|---|
 | Number of salt bridges | | |
 | Barstar residue with most partners | | |
 | Extra things you got | | |
 | Things the skill did *not* tell you | | |
 
-- Do both agree? Open `results/ex01/skill_easy/1BRS_AD_interaction_network.md` and find
+- Do both agree, and does the agent's answer agree with the CSV? Open `results/ex01/skill_easy/1BRS_AD_interaction_network.md` and find
   the hub.
 - What would change if the table had 400 rows instead of 4? Is that where a skill pays off?
 - Look at the `distance` column: from which atoms is this distance measured? (The atom
