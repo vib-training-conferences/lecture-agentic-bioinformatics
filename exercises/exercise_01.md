@@ -225,17 +225,17 @@ Leave the last column empty until part 6.
 
 0 = absent, 1 = partly, 2 = clear. 
 
-| # | Criterion | Score now | Evidence (file, section) | Score after part 6 |
+| # | Criterion | Score now | Evidence (file, section) |
 |---|---|---|---|---|
-| 1 | **Trigger.** Says when to use it and when not to; names the neighbouring skills. | | | |
-| 2 | **Runnable.** A copy-and-paste command for a real input. | | | |
-| 3 | **Parameters.** Every option has a default and a meaning. | | | |
-| 4 | **Outputs.** Each output file is named; columns are listed. | | | |
-| 5 | **Validation.** Expected numbers that let you recognise a wrong result. | | | |
-| 6 | **Rationale.** Explains *why* a rule is as it is, not only what it is. | | | |
-| 7 | **Honesty.** States its limits and typical misuse. | | | |
-| 8 | **Tests.** Example tasks with expected behaviour, including one where the skill must *not* trigger. | | | |
-| 9 | **Provenance.** Author, version, review date, licence, dependencies. | | | |
+| 1 | **Trigger.** Says when to use it and when not to; names the neighbouring skills. | | |
+| 2 | **Runnable.** A copy-and-paste command for a real input. | | |
+| 3 | **Parameters.** Every option has a default and a meaning. | | |
+| 4 | **Outputs.** Each output file is named; columns are listed. | | |
+| 5 | **Validation.** Expected numbers that let you recognise a wrong result. | | |
+| 6 | **Rationale.** Explains *why* a rule is as it is, not only what it is. | | |
+| 7 | **Honesty.** States its limits and typical misuse. | | |
+| 8 | **Tests.** Example tasks with expected behaviour, including one where the skill must *not* trigger. | | |
+| 9 | **Provenance.** Author, version, review date, licence, dependencies. | | |
 
 
 Do not report an interaction count without the tool version, the chain definition and
