@@ -163,7 +163,7 @@ python .github/skills/protein-interactions/scripts/analyze_interactions.py \
 - Did the agent offer `--run-plip`? Do not approve it for now; see part 4.
 
 
-### 4. Does the skill says "0 interactions": what now? (8 min)
+### 4. Does the skill say "0 interactions": what now? (8 min)
 
 The log ends with `0 interaction(s) in total`. Your reference from part 2 is not zero.
 
@@ -232,17 +232,6 @@ Leave the last column empty until part 6.
 | 9 | **Provenance.** Author, version, review date, licence, dependencies. | | | |
 
 
-
-### 6. Write it down, then score again (3 min)
-
-Complete the sentence with your own values:
-
-> Interactions between barnase (chain ___) and barstar (chain ___) of PDB entry ____ were
-> assigned with PLIP (version ___; `--chains ___`) and summarised with the skill
-> `protein-interactions` (version ___, pinned commit ___, **with a local change to
-> ___**). Hydrogens were added by ___. The result was checked against ___ (PLIP's own
-> report) and ___ (second tool or replicates).
-
 Do not report an interaction count without the tool version, the chain definition and
 every change you made to the skill.
 
@@ -260,7 +249,7 @@ sentence in the skill told you that something was wrong?*
 After block 2: *Is this a good skill? What makes it good, and what would you ask its
 author to change? Which of your checks did not need the agent at all?*
 
-## Next
+## Additional examples
 
 - **Exercise 2:** `protein-structure` on 1BRS with a Biopython cross-check (core).
 - **Exercises 3 and 4** are extensions for pairs that finish early.
