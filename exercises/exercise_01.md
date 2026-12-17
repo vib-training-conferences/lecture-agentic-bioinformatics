@@ -61,13 +61,15 @@ Fill in the table. Slide 27 (progressive loading) helps with the last column.
 Start small, so that you can check every number. The four **salt bridges** between barnase
 (chain A) and barstar (chain D) are the whole task.
 
-**a) By hand (2 min).** Open PLIP's readable report `data/plip/1BRS_AD/1BRS_report.txt` and look only at the salt-bridge table:
+**a) By hand (2 min).** Open PLIP's readable report `data/plip/1BRS_AD/1BRS_report.txt` and look only at the salt-bridge table.
+
+Alternatively, you can use this one liner in the command line.
 
 ```bash
 sed -n '/Salt Bridges/,/^$/p' data/plip/1BRS_AD/1BRS_report.txt | grep -v '^+' | cut -d'|' -f2-4,6-8
 ```
 
-Write down, without any tool: the four residue pairs; which barstar residue has the most
+Check the four residue pairs; which barstar residue has the most
 partners; which barnase residues it binds. 
 
 **b) With the skill, through the agent (2 min).** The input is a small file in the layout
@@ -79,8 +81,9 @@ the skill documents (the same four rows, see the comment in the file). In Copilo
 > PyMOL script. Output to results/ex01/skill_easy/. Show me the command you ran, how many
 > interactions it found, and which barstar residue has the most partners.
 
-Before you approve the command, compare it with the script call below. Read it aloud to
-your partner. Is every option the same? Which did the agent add or leave out?
+Before you approve the command, compare it with the script call below. 
+
+Is every option the same? Which did the agent add or leave out?
 
 ```bash
 python .github/skills/protein-interactions/scripts/analyze_interactions.py \
