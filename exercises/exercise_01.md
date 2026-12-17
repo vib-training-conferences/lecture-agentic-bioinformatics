@@ -109,11 +109,10 @@ Then check the agent's answer against the CSV, not against its summary.
 | Extra things you got | | |
 | Things the skill did *not* tell you | | |
 
-- Do both agree, and does the agent's answer agree with the CSV? Open `results/ex01/skill_easy/1BRS_AD_interaction_network.md` and find
-  the hub.
+- Do both agree, and does the agent's answer agree with the CSV? Open `results/ex01/skill_easy/1BRS_AD_interaction_network.md`,
+open a browser tab at https://mermaid.live, copy the mermaid syntax on the left side. The interaction hub is nicely visualised.
+
 - What would change if the table had 400 rows instead of 4? Is that where a skill pays off?
-- Look at the `distance` column: from which atoms is this distance measured? (The atom
-  columns are empty; part 6 returns to this.)
 
 *Keep this file in mind.* It works because it has the layout the skill expects. Part 4 shows
 what happens with the file that PLIP writes itself.
