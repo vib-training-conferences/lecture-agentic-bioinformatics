@@ -162,9 +162,17 @@ python .github/skills/protein-interactions/scripts/analyze_interactions.py \
 - Did the agent offer `--run-plip`? Do not approve it for now; see part 4.
 
 
-### 4. Does the skill say "0 interactions": what now? (8 min)
+### 4. Does the skill say "0 interactions", and stops OR is it an eager agent? (8 min)
 
 The log ends with `0 interaction(s) in total`. Your reference from part 2 is not zero.
+
+Does your agent mention this. What does your agent identify and suggest to do?
+
+There are many options to address the situation depending on the suggestions of the agents.
+
+A. Use the agent to fix this case.
+
+B. Potential stepwise and manual procedure to create an updated skill - experiment with it.
 
 1. Read the *first bullet* of the **Validation** section in `SKILL.md`. What does it say a
    result of `0` means for a non-empty report? Then read `references/troubleshooting.md`,
@@ -206,8 +214,7 @@ diff -ru .github/skills/protein-interactions results/ex01/skill_fixed | head -50
 
 - Does the number now match your reference from part 2?
 - Read the diff: which three things changed? (Exercise 4 lets you find this fix yourself.)
-
-**Stop here for plenary 1.** Keep your table from part 1 open.
+- Keep the updated version of the skill. This version should be put under version control for future reproducibility.
 
 ---
 
